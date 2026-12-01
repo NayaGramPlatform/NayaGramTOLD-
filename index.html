@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="bn">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NayaGram Control Center</title>
+    <meta
+      name="description"
+      content="Official admin control center for NayaGram Android: remote feature switches, announcements, version policies, and community feedback."
+    />
+    <meta property="og:title" content="NayaGram Control Center" />
+    <meta
+      property="og:description"
+      content="Official admin control center for NayaGram Android: remote feature switches, announcements, version policies, and community feedback."
+    />
+    <link rel="icon" type="image/png" href="./ng-logo.png" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('ng_control_theme_v2');
+          if (saved === 'dark') {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-[#F6F8FC] text-slate-900 dark:bg-[#070B16] dark:text-slate-100 antialiased selection:bg-blue-600 selection:text-white">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

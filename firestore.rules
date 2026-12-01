@@ -1,0 +1,397 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email.lower() == 'nghuzayfa@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidAdminUser(data, docId) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'addedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.uid == docId
+        && isNonEmptyString(data.displayName, 80)
+        && data.role in ['owner', 'admin', 'moderator']
+        && isValidId(data.addedBy)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidRemoteConfig(data) {
+      return data.keys().hasAll([
+          'latestVersionName', 'latestVersionCode', 'minSupportedVersionCode',
+          'updateMode', 'playStoreUrl', 'directApkUrl',
+          'releaseNotesEn', 'releaseNotesBn',
+          'maintenanceMode', 'maintenanceMessageEn', 'maintenanceMessageBn',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'latestVersionName', 'latestVersionCode', 'minSupportedVersionCode',
+          'updateMode', 'playStoreUrl', 'directApkUrl',
+          'releaseNotesEn', 'releaseNotesBn',
+          'maintenanceMode', 'maintenanceMessageEn', 'maintenanceMessageBn',
+          'updatedBy', 'updatedAt'
+        ])
+        && isNonEmptyString(data.latestVersionName, 32)
+        && data.latestVersionCode is int && data.latestVersionCode >= 1 && data.latestVersionCode <= 9999999
+        && data.minSupportedVersionCode is int && data.minSupportedVersionCode >= 1 && data.minSupportedVersionCode <= data.latestVersionCode
+        && data.updateMode in ['none', 'soft', 'force']
+        && isBoundedString(data.playStoreUrl, 256)
+        && isBoundedString(data.directApkUrl, 256)
+        && isBoundedString(data.releaseNotesEn, 1000)
+        && isBoundedString(data.releaseNotesBn, 1000)
+        && data.maintenanceMode is bool
+        && isBoundedString(data.maintenanceMessageEn, 300)
+        && isBoundedString(data.maintenanceMessageBn, 300)
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeatureFlag(data) {
+      return data.keys().hasAll([
+          'flagKey', 'nameEn', 'nameBn', 'descriptionEn', 'descriptionBn',
+          'category', 'enabled', 'rolloutPercent', 'minVersionCode',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'flagKey', 'nameEn', 'nameBn', 'descriptionEn', 'descriptionBn',
+          'category', 'enabled', 'rolloutPercent', 'minVersionCode',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.flagKey is string && data.flagKey.size() >= 2 && data.flagKey.size() <= 64 && data.flagKey.matches('^[a-z0-9_]+$')
+        && isNonEmptyString(data.nameEn, 80)
+        && isNonEmptyString(data.nameBn, 80)
+        && isBoundedString(data.descriptionEn, 240)
+        && isBoundedString(data.descriptionBn, 240)
+        && data.category in ['core', 'privacy', 'audio', 'ui', 'experimental']
+        && data.enabled is bool
+        && data.rolloutPercent is int && data.rolloutPercent >= 0 && data.rolloutPercent <= 100
+        && data.minVersionCode is int && data.minVersionCode >= 1 && data.minVersionCode <= 9999999
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll([
+          'titleEn', 'titleBn', 'bodyEn', 'bodyBn',
+          'ctaLabelEn', 'ctaLabelBn', 'ctaUrl',
+          'priority', 'active', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'titleEn', 'titleBn', 'bodyEn', 'bodyBn',
+          'ctaLabelEn', 'ctaLabelBn', 'ctaUrl',
+          'priority', 'active', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isNonEmptyString(data.titleEn, 120)
+        && isNonEmptyString(data.titleBn, 120)
+        && isNonEmptyString(data.bodyEn, 600)
+        && isNonEmptyString(data.bodyBn, 600)
+        && isBoundedString(data.ctaLabelEn, 48)
+        && isBoundedString(data.ctaLabelBn, 48)
+        && isBoundedString(data.ctaUrl, 256)
+        && data.priority in ['normal', 'important', 'critical']
+        && data.active is bool
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeedbackItem(data) {
+      return data.keys().hasAll([
+          'authorUid', 'authorName', 'type', 'visibility',
+          'title', 'details', 'appVersion', 'status',
+          'votesCount', 'adminReply', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'authorUid', 'authorName', 'type', 'visibility',
+          'title', 'details', 'appVersion', 'status',
+          'votesCount', 'adminReply', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.authorUid)
+        && isNonEmptyString(data.authorName, 80)
+        && data.type in ['feature', 'bug', 'improvement']
+        && data.visibility in ['public', 'private']
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
+        && data.details is string && data.details.size() >= 5 && data.details.size() <= 1000
+        && isBoundedString(data.appVersion, 40)
+        && data.status in ['open', 'planned', 'in_progress', 'shipped', 'closed']
+        && data.votesCount is int && data.votesCount >= 0 && data.votesCount <= 1000000
+        && isBoundedString(data.adminReply, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeedbackVote(data, voterUid) {
+      return data.keys().hasAll(['voterUid', 'createdAt'])
+        && data.keys().hasOnly(['voterUid', 'createdAt'])
+        && isValidId(data.voterUid)
+        && data.voterUid == voterUid
+        && data.voterUid == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPlatformMetric(data) {
+      return data.keys().hasAll([
+          'dateKey', 'activeDevices', 'newInstalls',
+          'topVersion', 'topCountry', 'notes', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'dateKey', 'activeDevices', 'newInstalls',
+          'topVersion', 'topCountry', 'notes', 'updatedBy', 'updatedAt'
+        ])
+        && data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.activeDevices is int && data.activeDevices >= 0 && data.activeDevices <= 100000000
+        && data.newInstalls is int && data.newInstalls >= 0 && data.newInstalls <= 100000000
+        && isNonEmptyString(data.topVersion, 32)
+        && isNonEmptyString(data.topCountry, 64)
+        && isBoundedString(data.notes, 240)
+        && isValidId(data.updatedBy)
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isBootstrappedAdmin() || (isVerifiedUser() && request.auth.uid == adminId));
+      allow list: if isBootstrappedAdmin();
+      allow create: if isBootstrappedAdmin()
+        && isValidId(adminId)
+        && isValidAdminUser(incoming(), adminId)
+        && incoming().addedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isBootstrappedAdmin()
+        && isValidId(adminId)
+        && isValidAdminUser(incoming(), adminId)
+        && incoming().uid == existing().uid
+        && incoming().addedBy == existing().addedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role']);
+      allow delete: if isBootstrappedAdmin() && isValidId(adminId);
+    }
+
+    match /remote_config/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if isBootstrappedAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(configId)
+        && isValidRemoteConfig(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(configId)
+        && isValidRemoteConfig(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'latestVersionName', 'latestVersionCode', 'minSupportedVersionCode',
+          'updateMode', 'playStoreUrl', 'directApkUrl',
+          'releaseNotesEn', 'releaseNotesBn',
+          'maintenanceMode', 'maintenanceMessageEn', 'maintenanceMessageBn',
+          'updatedBy', 'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+
+    match /feature_flags/{flagId} {
+      allow get: if isValidId(flagId);
+      allow list: if isBootstrappedAdmin() || resource.data.enabled in [true, false];
+      allow create: if isVerifiedUser()
+        && isValidId(flagId)
+        && isValidFeatureFlag(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(flagId)
+        && isValidFeatureFlag(incoming())
+        && incoming().flagKey == existing().flagKey
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'nameEn', 'nameBn', 'descriptionEn', 'descriptionBn',
+          'category', 'enabled', 'rolloutPercent', 'minVersionCode',
+          'updatedBy', 'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if isValidId(flagId) && isAdmin();
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (resource.data.active == true || isAdmin());
+      allow list: if isBootstrappedAdmin() || resource.data.active == true;
+      allow create: if isVerifiedUser()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'titleEn', 'titleBn', 'bodyEn', 'bodyBn',
+          'ctaLabelEn', 'ctaLabelBn', 'ctaUrl',
+          'priority', 'active', 'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if isValidId(announcementId) && isAdmin();
+    }
+
+    match /feedback_items/{itemId} {
+      allow get: if isValidId(itemId) && (
+        resource.data.visibility == 'public'
+        || (isSignedIn() && resource.data.authorUid == request.auth.uid)
+        || isAdmin()
+      );
+      allow list: if isBootstrappedAdmin()
+        || resource.data.visibility == 'public'
+        || (isSignedIn() && resource.data.authorUid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(itemId)
+        && isValidFeedbackItem(incoming())
+        && incoming().authorUid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().votesCount == 0
+        && incoming().adminReply == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(itemId)
+        && isValidFeedbackItem(incoming())
+        && incoming().authorUid == existing().authorUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'visibility', 'updatedAt'])
+          )
+          ||
+          (
+            existing().authorUid == request.auth.uid
+            && !(existing().status in ['shipped', 'closed'])
+            && incoming().status == existing().status
+            && incoming().votesCount == existing().votesCount
+            && incoming().adminReply == existing().adminReply
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'details', 'appVersion', 'visibility', 'updatedAt'])
+          )
+          ||
+          (
+            existing().visibility == 'public'
+            && !(existing().status in ['shipped', 'closed'])
+            && incoming().votesCount == existing().votesCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['votesCount', 'updatedAt'])
+            && !exists(/databases/$(database)/documents/feedback_items/$(itemId)/votes/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/feedback_items/$(itemId)/votes/$(request.auth.uid))
+          )
+          ||
+          (
+            existing().visibility == 'public'
+            && !(existing().status in ['shipped', 'closed'])
+            && existing().votesCount > 0
+            && incoming().votesCount == existing().votesCount - 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['votesCount', 'updatedAt'])
+            && exists(/databases/$(database)/documents/feedback_items/$(itemId)/votes/$(request.auth.uid))
+            && !existsAfter(/databases/$(database)/documents/feedback_items/$(itemId)/votes/$(request.auth.uid))
+          )
+        );
+
+      allow delete: if isValidId(itemId) && (
+        isAdmin() || (isVerifiedUser() && existing().authorUid == request.auth.uid && existing().status == 'open')
+      );
+
+      match /votes/{voterUid} {
+        allow get: if isValidId(itemId) && isValidId(voterUid) && (
+          (isSignedIn() && request.auth.uid == voterUid) || isAdmin()
+        );
+        allow list: if isBootstrappedAdmin() || (isSignedIn() && resource.data.voterUid == request.auth.uid);
+
+        allow create: if isVerifiedUser()
+          && isValidId(itemId)
+          && isValidId(voterUid)
+          && request.auth.uid == voterUid
+          && isValidFeedbackVote(incoming(), voterUid)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/feedback_items/$(itemId))
+          && get(/databases/$(database)/documents/feedback_items/$(itemId)).data.visibility == 'public'
+          && getAfter(/databases/$(database)/documents/feedback_items/$(itemId)).data.votesCount
+             == get(/databases/$(database)/documents/feedback_items/$(itemId)).data.votesCount + 1;
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(itemId)
+          && isValidId(voterUid)
+          && request.auth.uid == voterUid
+          && exists(/databases/$(database)/documents/feedback_items/$(itemId))
+          && getAfter(/databases/$(database)/documents/feedback_items/$(itemId)).data.votesCount
+             == get(/databases/$(database)/documents/feedback_items/$(itemId)).data.votesCount - 1;
+      }
+    }
+
+    match /app_metrics/{metricId} {
+      allow get: if isValidId(metricId) && isAdmin();
+      allow list: if isBootstrappedAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(metricId)
+        && isValidPlatformMetric(incoming())
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(metricId)
+        && isValidPlatformMetric(incoming())
+        && incoming().dateKey == existing().dateKey
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'activeDevices', 'newInstalls', 'topVersion', 'topCountry', 'notes', 'updatedBy', 'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if isValidId(metricId) && isAdmin();
+    }
+  }
+}

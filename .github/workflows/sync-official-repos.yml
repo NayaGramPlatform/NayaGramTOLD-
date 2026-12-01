@@ -1,0 +1,106 @@
+name: Sync Official NayaGram Repos
+
+on:
+  workflow_dispatch:
+    inputs:
+      sync_control:
+        description: 'Update NayaGramPlatform/NayaGram-Control (Live Dashboard)'
+        type: boolean
+        default: true
+      sync_android:
+        description: 'Update NayaGramPlatform/NayaGramAndroid (Step 2 Remote Sync + Hub)'
+        type: boolean
+        default: true
+      sync_client:
+        description: 'Update NayaGramPlatform/NayaGram-Client (Step 2 Remote Sync + Hub)'
+        type: boolean
+        default: true
+
+jobs:
+  sync-all:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout NayaGramTOLD-
+        uses: actions/checkout@v4
+
+      - name: Verify NAYAGRAM_SYNC_TOKEN secret
+        env:
+          SYNC_TOKEN: ${{ secrets.NAYAGRAM_SYNC_TOKEN }}
+        run: |
+          if [ -z "$SYNC_TOKEN" ]; then
+            echo "::error::Secret NAYAGRAM_SYNC_TOKEN is missing. Add a GitHub Personal Access Token (repo + workflow scope) in Settings -> Secrets and variables -> Actions -> New repository secret named NAYAGRAM_SYNC_TOKEN, then re-run."
+            exit 1
+          fi
+
+      - name: Sync NayaGramPlatform/NayaGram-Control (main)
+        if: ${{ inputs.sync_control }}
+        env:
+          SYNC_TOKEN: ${{ secrets.NAYAGRAM_SYNC_TOKEN }}
+        run: |
+          git clone "https://x-access-token:${SYNC_TOKEN}@github.com/NayaGramPlatform/NayaGram-Control.git" /tmp/ng-control
+          cd /tmp/ng-control
+          git checkout main
+          rm -rf src public/ng-logo.png android-step2 .github/workflows/deploy-pages.yml
+          mkdir -p public .github/workflows
+          cp -R "$GITHUB_WORKSPACE/src" ./src
+          cp "$GITHUB_WORKSPACE/public/ng-logo.png" ./public/ng-logo.png
+          cp -R "$GITHUB_WORKSPACE/android-step2" ./android-step2
+          cp "$GITHUB_WORKSPACE/.github/workflows/deploy-pages.yml" ./.github/workflows/deploy-pages.yml
+          for f in index.html package.json vite.config.ts tsconfig.json eslint.config.mjs firestore.rules firebase-blueprint.json firebase-applet-config.json .gitignore; do
+            if [ -f "$GITHUB_WORKSPACE/$f" ]; then
+              cp "$GITHUB_WORKSPACE/$f" "./$f"
+            fi
+          done
+          git config user.name "NayaGramPlatform"
+          git config user.email "nghuzayfa@gmail.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "NayaGram-Control is already up to date."
+          else
+            git commit -m "feat: sync upgraded NayaGram Control Center UI, official logo, Light/Dark mode, and Sync All"
+            git push origin main
+          fi
+
+      - name: Sync NayaGramPlatform/NayaGramAndroid (master)
+        if: ${{ inputs.sync_android }}
+        env:
+          SYNC_TOKEN: ${{ secrets.NAYAGRAM_SYNC_TOKEN }}
+        run: |
+          git clone --depth 1 --branch master "https://x-access-token:${SYNC_TOKEN}@github.com/NayaGramPlatform/NayaGramAndroid.git" /tmp/ng-android
+          cp -R "$GITHUB_WORKSPACE/android-step2/TMessagesProj/"* /tmp/ng-android/TMessagesProj/
+          cd /tmp/ng-android
+          git config user.name "NayaGramPlatform"
+          git config user.email "nghuzayfa@gmail.com"
+          git add TMessagesProj/src/main/java/org/nayagram/platform/remote/NayaRemoteConfigClient.java \
+                  TMessagesProj/src/main/java/org/nayagram/platform/ui/NayaHubActivity.java \
+                  TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java \
+                  TMessagesProj/src/main/java/org/nayagram/platform/NayaConfig.java \
+                  TMessagesProj/src/main/java/org/telegram/ui/NGSettingsActivity.java
+          if git diff --cached --quiet; then
+            echo "NayaGramAndroid is already up to date."
+          else
+            git commit -m "feat(step2): connect live NayaGram Control Center (NayaRemoteConfigClient + NayaHubActivity)"
+            git push origin master
+          fi
+
+      - name: Sync NayaGramPlatform/NayaGram-Client (master)
+        if: ${{ inputs.sync_client }}
+        env:
+          SYNC_TOKEN: ${{ secrets.NAYAGRAM_SYNC_TOKEN }}
+        run: |
+          git clone --depth 1 --branch master "https://x-access-token:${SYNC_TOKEN}@github.com/NayaGramPlatform/NayaGram-Client.git" /tmp/ng-client
+          cp -R "$GITHUB_WORKSPACE/android-step2/TMessagesProj/"* /tmp/ng-client/TMessagesProj/
+          cd /tmp/ng-client
+          git config user.name "NayaGramPlatform"
+          git config user.email "nghuzayfa@gmail.com"
+          git add TMessagesProj/src/main/java/org/nayagram/platform/remote/NayaRemoteConfigClient.java \
+                  TMessagesProj/src/main/java/org/nayagram/platform/ui/NayaHubActivity.java \
+                  TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java \
+                  TMessagesProj/src/main/java/org/nayagram/platform/NayaConfig.java \
+                  TMessagesProj/src/main/java/org/telegram/ui/NGSettingsActivity.java
+          if git diff --cached --quiet; then
+            echo "NayaGram-Client is already up to date."
+          else
+            git commit -m "feat(step2): connect live NayaGram Control Center (NayaRemoteConfigClient + NayaHubActivity)"
+            git push origin master
+          fi

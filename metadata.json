@@ -1,0 +1,6 @@
+{
+  "name": "NayaGram Android — UI & Feature Operations Hub",
+  "description": "Verification, git commit tracking, and interactive preview for NayaGram Android Anonymous Posting / Send As Channel, NG Hub circular button, theme contrast, and profile music updates.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
