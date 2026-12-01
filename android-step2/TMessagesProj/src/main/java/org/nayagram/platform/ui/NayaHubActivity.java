@@ -60,7 +60,7 @@ public class NayaHubActivity extends BaseFragment {
         });
 
         ActionBarMenu menu = actionBar.createMenu();
-        menu.addItem(MENU_REFRESH, org.telegram.messenger.R.drawable.msg_retry);
+        menu.addItem(MENU_REFRESH, org.telegram.messenger.R.drawable.outline_revert_24);
 
         ScrollView scrollView = new ScrollView(context);
         scrollView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));

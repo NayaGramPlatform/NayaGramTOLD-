@@ -1,6 +1,8 @@
 name: Sync Official NayaGram Repos
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       sync_control:
@@ -16,6 +18,10 @@ on:
         type: boolean
         default: true
 
+concurrency:
+  group: sync-official-nayagram-repos
+  cancel-in-progress: false
+
 jobs:
   sync-all:
     runs-on: ubuntu-latest
@@ -28,24 +34,23 @@ jobs:
           SYNC_TOKEN: ${{ secrets.NAYAGRAM_SYNC_TOKEN }}
         run: |
           if [ -z "$SYNC_TOKEN" ]; then
-            echo "::error::Secret NAYAGRAM_SYNC_TOKEN is missing. Add a GitHub Personal Access Token (repo + workflow scope) in Settings -> Secrets and variables -> Actions -> New repository secret named NAYAGRAM_SYNC_TOKEN, then re-run."
+            echo "::error::Secret NAYAGRAM_SYNC_TOKEN is missing in NayaGramTOLD- -> Settings -> Secrets and variables -> Actions."
             exit 1
           fi
 
       - name: Sync NayaGramPlatform/NayaGram-Control (main)
-        if: ${{ inputs.sync_control }}
+        if: ${{ github.event_name == 'push' || inputs.sync_control }}
         env:
           SYNC_TOKEN: ${{ secrets.NAYAGRAM_SYNC_TOKEN }}
         run: |
           git clone "https://x-access-token:${SYNC_TOKEN}@github.com/NayaGramPlatform/NayaGram-Control.git" /tmp/ng-control
           cd /tmp/ng-control
           git checkout main
-          rm -rf src public/ng-logo.png android-step2 .github/workflows/deploy-pages.yml
-          mkdir -p public .github/workflows
+          rm -rf src public/ng-logo.png android-step2
+          mkdir -p public
           cp -R "$GITHUB_WORKSPACE/src" ./src
           cp "$GITHUB_WORKSPACE/public/ng-logo.png" ./public/ng-logo.png
           cp -R "$GITHUB_WORKSPACE/android-step2" ./android-step2
-          cp "$GITHUB_WORKSPACE/.github/workflows/deploy-pages.yml" ./.github/workflows/deploy-pages.yml
           for f in index.html package.json vite.config.ts tsconfig.json eslint.config.mjs firestore.rules firebase-blueprint.json firebase-applet-config.json .gitignore; do
             if [ -f "$GITHUB_WORKSPACE/$f" ]; then
               cp "$GITHUB_WORKSPACE/$f" "./$f"
@@ -62,7 +67,7 @@ jobs:
           fi
 
       - name: Sync NayaGramPlatform/NayaGramAndroid (master)
-        if: ${{ inputs.sync_android }}
+        if: ${{ github.event_name == 'push' || inputs.sync_android }}
         env:
           SYNC_TOKEN: ${{ secrets.NAYAGRAM_SYNC_TOKEN }}
         run: |
@@ -84,7 +89,7 @@ jobs:
           fi
 
       - name: Sync NayaGramPlatform/NayaGram-Client (master)
-        if: ${{ inputs.sync_client }}
+        if: ${{ github.event_name == 'push' || inputs.sync_client }}
         env:
           SYNC_TOKEN: ${{ secrets.NAYAGRAM_SYNC_TOKEN }}
         run: |
