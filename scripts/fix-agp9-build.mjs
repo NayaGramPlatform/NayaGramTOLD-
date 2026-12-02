@@ -168,6 +168,28 @@ patchFile('TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java', (
   );
 });
 
+// 6b. TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java
+//     Telegram 13.4.0 added TL_messageActionBotInvite (line ~26007, case ~25366) and
+//     TL_messages_inviteUsersToBot (line ~64230). Remove the duplicate NG merge copies
+//     that caused duplicate-class errors and Gradle ConstantsTreeVisitor NPE during javac.
+patchFile('TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java', (src) => {
+  let out = src;
+
+  // Remove duplicate switch case right after TL_messageActionBotAllowed.constructor
+  out = out.replace(
+    /                case TL_messageActionBotAllowed\.constructor:\n                    return new TL_messageActionBotAllowed\(\);\n                case TL_messageActionBotInvite\.constructor:\n                    return new TL_messageActionBotInvite\(\);\n/,
+    '                case TL_messageActionBotAllowed.constructor:\n                    return new TL_messageActionBotAllowed();\n'
+  );
+
+  // Remove duplicate TL_messageActionBotInvite + TL_messages_inviteUsersToBot block right before TL_messageActionEmpty
+  out = out.replace(
+    /\n    public static class TL_messageActionBotInvite extends MessageAction \{\n        public static final int constructor = 0xe509b17b;\n\n        public long inviter_id;\n\n        public void readParams\(InputSerializedData stream, boolean exception\) \{\n            inviter_id = stream\.readInt64\(exception\);\n        \}\n\n        public void serializeToStream\(OutputSerializedData stream\) \{\n            stream\.writeInt32\(constructor\);\n            stream\.writeInt64\(inviter_id\);\n        \}\n    \}\n\n    public static class TL_messages_inviteUsersToBot extends TLMethod<Bool> \{\n        public static final int constructor = 0x1db7effb;\n\n        public InputUser bot;\n        public ArrayList<InputUser> users = new ArrayList<>\(\);\n\n        public Bool deserializeResponseT\(InputSerializedData stream, int constructor, boolean exception\) \{\n            return Bool\.TLdeserialize\(stream, constructor, exception\);\n        \}\n\n        public void serializeToStream\(OutputSerializedData stream\) \{\n            stream\.writeInt32\(constructor\);\n            bot\.serializeToStream\(stream\);\n            Vector\.serialize\(stream, users\);\n        \}\n    \}\n\n    public static class TL_messageActionEmpty extends MessageAction \{/,
+    '\n    public static class TL_messageActionEmpty extends MessageAction {'
+  );
+
+  return out;
+});
+
 // 7. .github/workflows/build.yml
 //    - Add a fast-fail Java compile step before native CMake assembly so any Java error fails in ~2 min.
 //    - Remove redundant --rerun-tasks from Build Release AAB (Clean already ran and Step 16 already ran --rerun-tasks).
