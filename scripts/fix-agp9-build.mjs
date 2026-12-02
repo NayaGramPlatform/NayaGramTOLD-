@@ -49,12 +49,19 @@ function patchFile(relPath, transform) {
   }
 }
 
-// 1. gradle.properties: AGP 9.5.2 requires android.enableR8.fullMode=true
+// 1. gradle.properties:
+//    - AGP 9.0+ removed android.defaults.buildfeatures.buildconfig (all modules already declare buildFeatures { buildConfig = true })
+//    - AGP 9.x requires android.enableR8.fullMode=true (paired with android.r8.strictFullModeForKeepRules=false)
+//    - android.enableResourceOptimizations defaults to true and is softly enforced in AGP 9.0
 patchFile('gradle.properties', (src) => {
-  return src.replace(
+  let out = src;
+  out = out.replace(/^android\.defaults\.buildfeatures\.buildconfig=.*\r?\n/gm, '');
+  out = out.replace(/^android\.enableResourceOptimizations=.*\r?\n/gm, '');
+  out = out.replace(
     /^android\.enableR8\.fullMode=false$/m,
     'android.enableR8.fullMode=true'
   );
+  return out;
 });
 
 // 2. buildSrc/src/main/kotlin/org/telegram/plugin/TelegramBuildAppPlugin.kt
