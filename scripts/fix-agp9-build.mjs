@@ -1,0 +1,145 @@
+#!/usr/bin/env node
+/**
+ * Idempotent AGP 9.5.2 / Gradle 9.9.2 build configuration fix for NayaGramAndroid & NayaGram-Client
+ * after merging Telegram-Android 13.4.0 (Layer 235, v4.26.91 NG, Build 4113).
+ *
+ * Fixes:
+ *  1. gradle.properties: android.enableR8.fullMode=false -> true (required by AGP 9.x; paired with strictFullModeForKeepRules=false)
+ *  2. buildSrc/.../TelegramBuildAppPlugin.kt: register "bundleAfat_SDK23" -> 2 in ABI_VERSION_CODES (Play versionCode = 41132)
+ *  3. TMessagesProj_App/build.gradle:
+ *     - minSdkVersion 24 -> minSdk 24 (minSdkVersion removed in AGP 9.5.2)
+ *     - remove obsolete ext { abiVersionCode = 2 }
+ *     - remove overlapping sourceSets { main { jniLibs/assets } } (exported by :TMessagesProj library)
+ *     - update version comment to v4.26.91 NG (4113 / 41132)
+ *  4. TMessagesProj/build.gradle:
+ *     - remove stale sourceSets.main.jniLibs.srcDirs = ['./jni/']
+ *     - remove duplicate android-21 externalNativeBuild line (keep android-23 + 16KB flexible page sizes)
+ *     - merge duplicate buildFeatures blocks into one clean block (aidl, buildConfig, androidResources)
+ *  5. TMessagesProj_App{HockeyApp,Huawei,Standalone,Tests}/build.gradle:
+ *     - remove overlapping sourceSets { main { jniLibs/res/assets } } blocks removed by Telegram 13.4.0 for AGP 9.5.2
+ *
+ * Usage: node scripts/fix-agp9-build.mjs <repoDir>
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+
+const repoDir = process.argv[2];
+if (!repoDir) {
+  console.error('Usage: node scripts/fix-agp9-build.mjs <repoDir>');
+  process.exit(1);
+}
+
+const changedFiles = [];
+
+function patchFile(relPath, transform) {
+  const fullPath = path.join(repoDir, relPath);
+  if (!fs.existsSync(fullPath)) {
+    console.warn(`[fix-agp9] Skipping missing file: ${relPath}`);
+    return;
+  }
+  const before = fs.readFileSync(fullPath, 'utf8');
+  const after = transform(before);
+  if (after !== before) {
+    fs.writeFileSync(fullPath, after, 'utf8');
+    changedFiles.push(relPath);
+    console.log(`[fix-agp9] Patched: ${relPath}`);
+  } else {
+    console.log(`[fix-agp9] Already clean: ${relPath}`);
+  }
+}
+
+// 1. gradle.properties: AGP 9.5.2 requires android.enableR8.fullMode=true
+patchFile('gradle.properties', (src) => {
+  return src.replace(
+    /^android\.enableR8\.fullMode=false$/m,
+    'android.enableR8.fullMode=true'
+  );
+});
+
+// 2. buildSrc/src/main/kotlin/org/telegram/plugin/TelegramBuildAppPlugin.kt
+patchFile('buildSrc/src/main/kotlin/org/telegram/plugin/TelegramBuildAppPlugin.kt', (src) => {
+  if (src.includes('"bundleAfat_SDK23"')) {
+    return src;
+  }
+  return src.replace(
+    'val ABI_VERSION_CODES = mapOf("bundleAfat" to 1, "afat" to 9)',
+    'val ABI_VERSION_CODES = mapOf("bundleAfat" to 1, "bundleAfat_SDK23" to 2, "afat" to 9)'
+  );
+});
+
+// 3. TMessagesProj_App/build.gradle
+patchFile('TMessagesProj_App/build.gradle', (src) => {
+  let out = src;
+
+  // Remove overlapping sourceSets { main { ... } } block (library :TMessagesProj provides jniLibs/assets/res)
+  out = out.replace(
+    /\n    sourceSets \{\n        main \{\n            jniLibs\.srcDirs = \['\.\.\/TMessagesProj\/jni\/'\]\n            assets\.srcDirs = \['\.\.\/TMessagesProj\/src\/main\/assets'\]\n        \}\n    \}\n/m,
+    '\n'
+  );
+
+  // Replace removed AGP 9 DSL minSdkVersion 24 + obsolete ext { abiVersionCode = 2 }
+  out = out.replace(
+    /            minSdkVersion 24\n            ext \{\n                abiVersionCode = 2\n            \}\n/m,
+    '            minSdk 24\n'
+  );
+
+  // Also guard against standalone minSdkVersion if ext block was already removed
+  out = out.replace(/^(\s*)minSdkVersion\s+24$/m, '$1minSdk 24');
+
+  // Keep version comment synced with v4.26.91 NG (4113 / 41132)
+  out = out.replace(
+    /\/\/ NayaGram v4\.26\.90 NG: internal code 4112\. Installed\/Play code is 4112 \* 10 \+ ABI \(bundleAfat_SDK23 = 41122\)\.\n    \/\/ Public name comes from APP_VERSION_NAME \("4\.26\.90 NG"\)\./,
+    '// NayaGram v4.26.91 NG: internal code 4113. Installed/Play code is 4113 * 10 + ABI (bundleAfat_SDK23 = 41132).\n    // Public name comes from APP_VERSION_NAME ("4.26.91 NG").'
+  );
+
+  return out;
+});
+
+// 4. TMessagesProj/build.gradle
+patchFile('TMessagesProj/build.gradle', (src) => {
+  let out = src;
+
+  // Remove stale jniLibs.srcDirs pointing at CMake source folder
+  out = out.replace(/\n    sourceSets\.main\.jniLibs\.srcDirs = \['\.\/jni\/'\]\n/, '\n');
+
+  // Remove duplicate android-21 externalNativeBuild line (android-23 block immediately follows)
+  out = out.replace(
+    /\n        externalNativeBuild \{ cmake \{ version '3\.22\.1'; arguments '-DANDROID_STL=c\+\+_static', '-DANDROID_PLATFORM=android-21', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'; targets 'tmessages\.49', 'twidget' \} \}\n/,
+    '\n'
+  );
+
+  // Consolidate duplicate buildFeatures blocks into a single AGP 9-compliant block
+  const hasSecondBuildFeatures = /    buildFeatures \{\n        androidResources = true\n        buildConfig = true\n    \}\n    namespace 'org\.telegram\.messenger'/.test(out);
+  if (hasSecondBuildFeatures) {
+    out = out.replace(
+      /    buildFeatures \{\n        aidl true\n        buildConfig true\n    \}/,
+      '    buildFeatures {\n        aidl = true\n        buildConfig = true\n        androidResources = true\n    }'
+    );
+    out = out.replace(
+      /    buildFeatures \{\n        androidResources = true\n        buildConfig = true\n    \}\n    namespace 'org\.telegram\.messenger'/,
+      "    namespace 'org.telegram.messenger'"
+    );
+  }
+
+  return out;
+});
+
+// 5. Other app modules: remove overlapping sourceSets { main { jniLibs/res/assets } } blocks
+const otherAppModules = [
+  'TMessagesProj_AppHockeyApp/build.gradle',
+  'TMessagesProj_AppHuawei/build.gradle',
+  'TMessagesProj_AppStandalone/build.gradle',
+  'TMessagesProj_AppTests/build.gradle',
+];
+
+for (const modPath of otherAppModules) {
+  patchFile(modPath, (src) => {
+    return src.replace(
+      /\n    sourceSets \{\n        main \{\n            jniLibs\.srcDirs = \['\.\.\/TMessagesProj\/jni\/'\]\n            res\.srcDirs = \['\.\.\/TMessagesProj\/src\/main\/res'\]\n            assets\.srcDirs = \['\.\.\/TMessagesProj\/src\/main\/assets'\]\n        \}\n    \}\n/m,
+      '\n'
+    );
+  });
+}
+
+console.log(`[fix-agp9] Complete. Modified ${changedFiles.length} file(s).`);

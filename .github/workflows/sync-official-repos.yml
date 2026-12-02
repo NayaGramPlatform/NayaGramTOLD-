@@ -83,11 +83,20 @@ jobs:
           rm -rf /tmp/ng-android
           git clone --depth 1 --branch master "https://x-access-token:${SYNC_TOKEN}@github.com/NayaGramPlatform/NayaGramAndroid.git" /tmp/ng-android
           node "$GITHUB_WORKSPACE/scripts/merge-telegram-13-4-0.mjs" /tmp/ng-android /tmp/tg-upstream
+          node "$GITHUB_WORKSPACE/scripts/fix-agp9-build.mjs" /tmp/ng-android
           cp -R "$GITHUB_WORKSPACE/android-step2/TMessagesProj/"* /tmp/ng-android/TMessagesProj/
           cd /tmp/ng-android
           git config user.name "NayaGramPlatform"
           git config user.email "nghuzayfa@gmail.com"
-          git add TMessagesProj/src/main/java/org/nayagram/platform/remote/NayaRemoteConfigClient.java \
+          git add gradle.properties \
+                  buildSrc/src/main/kotlin/org/telegram/plugin/TelegramBuildAppPlugin.kt \
+                  TMessagesProj/build.gradle \
+                  TMessagesProj_App/build.gradle \
+                  TMessagesProj_AppHockeyApp/build.gradle \
+                  TMessagesProj_AppHuawei/build.gradle \
+                  TMessagesProj_AppStandalone/build.gradle \
+                  TMessagesProj_AppTests/build.gradle \
+                  TMessagesProj/src/main/java/org/nayagram/platform/remote/NayaRemoteConfigClient.java \
                   TMessagesProj/src/main/java/org/nayagram/platform/ui/NayaHubActivity.java \
                   TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java \
                   TMessagesProj/src/main/java/org/nayagram/platform/NayaConfig.java \
@@ -95,7 +104,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "NayaGramAndroid is already up to date."
           else
-            git commit -m "feat: merge Telegram-Android 13.3.0 / 13.3.1 / 13.4.0 (Layer 235) & bump to v4.26.91 NG (Build 4113)"
+            git commit -m "fix: resolve AGP 9.5.2 / Gradle 9.9.2 build config for Telegram 13.4.0 (v4.26.91 NG)"
             git push origin master
           fi
 
@@ -107,11 +116,20 @@ jobs:
           rm -rf /tmp/ng-client
           git clone --depth 1 --branch master "https://x-access-token:${SYNC_TOKEN}@github.com/NayaGramPlatform/NayaGram-Client.git" /tmp/ng-client
           node "$GITHUB_WORKSPACE/scripts/merge-telegram-13-4-0.mjs" /tmp/ng-client /tmp/tg-upstream
+          node "$GITHUB_WORKSPACE/scripts/fix-agp9-build.mjs" /tmp/ng-client
           cp -R "$GITHUB_WORKSPACE/android-step2/TMessagesProj/"* /tmp/ng-client/TMessagesProj/
           cd /tmp/ng-client
           git config user.name "NayaGramPlatform"
           git config user.email "nghuzayfa@gmail.com"
-          git add TMessagesProj/src/main/java/org/nayagram/platform/remote/NayaRemoteConfigClient.java \
+          git add gradle.properties \
+                  buildSrc/src/main/kotlin/org/telegram/plugin/TelegramBuildAppPlugin.kt \
+                  TMessagesProj/build.gradle \
+                  TMessagesProj_App/build.gradle \
+                  TMessagesProj_AppHockeyApp/build.gradle \
+                  TMessagesProj_AppHuawei/build.gradle \
+                  TMessagesProj_AppStandalone/build.gradle \
+                  TMessagesProj_AppTests/build.gradle \
+                  TMessagesProj/src/main/java/org/nayagram/platform/remote/NayaRemoteConfigClient.java \
                   TMessagesProj/src/main/java/org/nayagram/platform/ui/NayaHubActivity.java \
                   TMessagesProj/src/main/java/org/telegram/messenger/ApplicationLoader.java \
                   TMessagesProj/src/main/java/org/nayagram/platform/NayaConfig.java \
@@ -119,6 +137,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "NayaGram-Client is already up to date."
           else
-            git commit -m "feat: merge Telegram-Android 13.3.0 / 13.3.1 / 13.4.0 (Layer 235) & bump to v4.26.91 NG (Build 4113)"
+            git commit -m "fix: resolve AGP 9.5.2 / Gradle 9.9.2 build config for Telegram 13.4.0 (v4.26.91 NG)"
             git push origin master
           fi
