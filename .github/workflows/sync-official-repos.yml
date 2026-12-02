@@ -66,12 +66,23 @@ jobs:
             git push origin main
           fi
 
-      - name: Sync NayaGramPlatform/NayaGramAndroid (master)
+      - name: Fetch Telegram-Android upstream (13.2.2 -> 13.4.0 / Layer 235)
+        if: ${{ github.event_name == 'push' || inputs.sync_android || inputs.sync_client }}
+        run: |
+          rm -rf /tmp/tg-upstream
+          git init /tmp/tg-upstream
+          git -C /tmp/tg-upstream remote add upstream https://github.com/TelegramMessenger/Telegram-Android.git
+          git -C /tmp/tg-upstream fetch --depth 10 upstream master
+          git -C /tmp/tg-upstream log --oneline -n 8 FETCH_HEAD
+
+      - name: Sync & Merge Telegram 13.4.0 into NayaGramPlatform/NayaGramAndroid (master)
         if: ${{ github.event_name == 'push' || inputs.sync_android }}
         env:
           SYNC_TOKEN: ${{ secrets.NAYAGRAM_SYNC_TOKEN }}
         run: |
+          rm -rf /tmp/ng-android
           git clone --depth 1 --branch master "https://x-access-token:${SYNC_TOKEN}@github.com/NayaGramPlatform/NayaGramAndroid.git" /tmp/ng-android
+          node "$GITHUB_WORKSPACE/scripts/merge-telegram-13-4-0.mjs" /tmp/ng-android /tmp/tg-upstream
           cp -R "$GITHUB_WORKSPACE/android-step2/TMessagesProj/"* /tmp/ng-android/TMessagesProj/
           cd /tmp/ng-android
           git config user.name "NayaGramPlatform"
@@ -84,16 +95,18 @@ jobs:
           if git diff --cached --quiet; then
             echo "NayaGramAndroid is already up to date."
           else
-            git commit -m "feat(step2): connect live NayaGram Control Center (NayaRemoteConfigClient + NayaHubActivity)"
+            git commit -m "feat: merge Telegram-Android 13.3.0 / 13.3.1 / 13.4.0 (Layer 235) & bump to v4.26.91 NG (Build 4113)"
             git push origin master
           fi
 
-      - name: Sync NayaGramPlatform/NayaGram-Client (master)
+      - name: Sync & Merge Telegram 13.4.0 into NayaGramPlatform/NayaGram-Client (master)
         if: ${{ github.event_name == 'push' || inputs.sync_client }}
         env:
           SYNC_TOKEN: ${{ secrets.NAYAGRAM_SYNC_TOKEN }}
         run: |
+          rm -rf /tmp/ng-client
           git clone --depth 1 --branch master "https://x-access-token:${SYNC_TOKEN}@github.com/NayaGramPlatform/NayaGram-Client.git" /tmp/ng-client
+          node "$GITHUB_WORKSPACE/scripts/merge-telegram-13-4-0.mjs" /tmp/ng-client /tmp/tg-upstream
           cp -R "$GITHUB_WORKSPACE/android-step2/TMessagesProj/"* /tmp/ng-client/TMessagesProj/
           cd /tmp/ng-client
           git config user.name "NayaGramPlatform"
@@ -106,6 +119,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "NayaGram-Client is already up to date."
           else
-            git commit -m "feat(step2): connect live NayaGram Control Center (NayaRemoteConfigClient + NayaHubActivity)"
+            git commit -m "feat: merge Telegram-Android 13.3.0 / 13.3.1 / 13.4.0 (Layer 235) & bump to v4.26.91 NG (Build 4113)"
             git push origin master
           fi

@@ -49,14 +49,20 @@ export function useControlData(): ControlDataState {
     const unsubs: Unsubscribe[] = [];
     let resolvedCount = 0;
     const expectedStreams = isBootstrappedOwner ? 6 : 4;
+    const safetyTimer = window.setTimeout(() => {
+      setLoading(false);
+    }, 6000);
     const markResolved = () => {
+      setFirestoreError(null);
       resolvedCount += 1;
       if (resolvedCount >= expectedStreams) {
+        window.clearTimeout(safetyTimer);
         setLoading(false);
       }
     };
 
     const onError = (path: string, op: OperationType) => (err: unknown) => {
+      window.clearTimeout(safetyTimer);
       setLoading(false);
       try {
         handleFirestoreError(err, op, path);
@@ -190,6 +196,7 @@ export function useControlData(): ControlDataState {
     }
 
     return () => {
+      window.clearTimeout(safetyTimer);
       unsubs.forEach((fn) => fn());
     };
   }, [authReady, user?.uid, isBootstrappedOwner]);
