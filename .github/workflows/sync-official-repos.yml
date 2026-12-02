@@ -89,8 +89,10 @@ jobs:
           git config user.name "NayaGramPlatform"
           git config user.email "nghuzayfa@gmail.com"
           git add gradle.properties \
+                  .github/workflows/build.yml \
                   buildSrc/src/main/kotlin/org/telegram/plugin/TelegramBuildAppPlugin.kt \
                   TMessagesProj/build.gradle \
+                  TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java \
                   TMessagesProj_App/build.gradle \
                   TMessagesProj_AppHockeyApp/build.gradle \
                   TMessagesProj_AppHuawei/build.gradle \
@@ -104,7 +106,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "NayaGramAndroid is already up to date."
           else
-            git commit -m "fix: resolve AGP 9.5.2 / Gradle 9.9.2 build config for Telegram 13.4.0 (v4.26.91 NG)"
+            git commit -m "fix: remove stale MainTabsActivity field and optimize CI native build for Telegram 13.4.0 (v4.26.91 NG)"
             git push origin master
           fi
 
@@ -122,8 +124,10 @@ jobs:
           git config user.name "NayaGramPlatform"
           git config user.email "nghuzayfa@gmail.com"
           git add gradle.properties \
+                  .github/workflows/build.yml \
                   buildSrc/src/main/kotlin/org/telegram/plugin/TelegramBuildAppPlugin.kt \
                   TMessagesProj/build.gradle \
+                  TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java \
                   TMessagesProj_App/build.gradle \
                   TMessagesProj_AppHockeyApp/build.gradle \
                   TMessagesProj_AppHuawei/build.gradle \
@@ -137,6 +141,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "NayaGram-Client is already up to date."
           else
-            git commit -m "fix: resolve AGP 9.5.2 / Gradle 9.9.2 build config for Telegram 13.4.0 (v4.26.91 NG)"
+            git commit -m "fix: remove stale MainTabsActivity field and optimize CI native build for Telegram 13.4.0 (v4.26.91 NG)"
             git push origin master
           fi

@@ -129,6 +129,15 @@ patchFile('TMessagesProj/build.gradle', (src) => {
     );
   }
 
+  // Constrain library NDK abiFilters to match TMessagesProj_App (arm64-v8a + armeabi-v7a)
+  // so :TMessagesProj:assembleAfatRelease does not waste 25+ min compiling unused x86/x86_64 ABIs.
+  if (!out.includes('abiFilters "arm64-v8a", "armeabi-v7a"')) {
+    out = out.replace(
+      /        minSdk 24\n/,
+      '        minSdk 24\n        ndk {\n            abiFilters "arm64-v8a", "armeabi-v7a"\n        }\n'
+    );
+  }
+
   return out;
 });
 
@@ -148,5 +157,40 @@ for (const modPath of otherAppModules) {
     );
   });
 }
+
+// 6. TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java
+//    Telegram 13.4.0 removed dropCallsFragmentAfterPageScroll and replaced it with
+//    replaceFragmentAtPosition[] handled by checkReplacedFragments(true) on the line above.
+patchFile('TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java', (src) => {
+  return src.replace(
+    /            if \(currentPosition != POSITION_CALLS_OR_SETTINGS && dropCallsFragmentAfterPageScroll\) \{\n                dropFragmentAtPosition\(POSITION_CALLS_OR_SETTINGS\);\n                dropCallsFragmentAfterPageScroll = false;\n            \}\n/,
+    ''
+  );
+});
+
+// 7. .github/workflows/build.yml
+//    - Add a fast-fail Java compile step before native CMake assembly so any Java error fails in ~2 min.
+//    - Remove redundant --rerun-tasks from Build Release AAB (Clean already ran and Step 16 already ran --rerun-tasks).
+patchFile('.github/workflows/build.yml', (src) => {
+  let out = src;
+
+  if (!out.includes(':TMessagesProj:compileReleaseJavaWithJavac')) {
+    out = out.replace(
+      /      - name: Assemble VoIP Native Libs \(Fat Release, no cache\)\n/,
+      '      - name: Compile Java Sources (Fast Fail Check)\n' +
+        '        run: |\n' +
+        '          ./gradlew :TMessagesProj:compileReleaseJavaWithJavac \\\n' +
+        '            --no-build-cache --stacktrace\n\n' +
+        '      - name: Assemble VoIP Native Libs (Fat Release, no cache)\n'
+    );
+  }
+
+  out = out.replace(
+    /(\.\/gradlew :TMessagesProj_App:bundleBundleAfat_SDK23Release \\\n(?:[^\n]*\\\n)*?\s*)--no-build-cache --rerun-tasks --stacktrace/,
+    '$1--no-build-cache --stacktrace'
+  );
+
+  return out;
+});
 
 console.log(`[fix-agp9] Complete. Modified ${changedFiles.length} file(s).`);
