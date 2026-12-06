@@ -138,7 +138,87 @@ patchFile('TMessagesProj/build.gradle', (src) => {
     );
   }
 
+  // AGP 9.5.2 manifest merger rejects duplicate namespace 'org.tensorflow.lite.support'
+  // shared by litert-support:1.4.2 and its transitive litert-support-api:1.4.2.
+  // Keep com.google.ai.edge.litert:litert:1.4.2 for org.tensorflow.lite.Interpreter,
+  // and remove only litert-support (replaced with direct ByteBuffer/AssetFileDescriptor in VoiceTranscriptionManager).
+  out = out.replace(/^[ \t]*implementation\s+['"]com\.google\.ai\.edge\.litert:litert-support:[^'"]+['"][^\n]*\r?\n/gm, '');
+  if (!out.includes('com.google.ai.edge.litert:litert:')) {
+    out = out.replace(
+      /(^dependencies\s*\{\r?\n)/m,
+      "$1    implementation 'com.google.ai.edge.litert:litert:1.4.2'\n"
+    );
+  }
+
   return out;
+});
+
+// 4b. TMessagesProj/src/main/java/org/nayagram/platform/ai/VoiceTranscriptionManager.java
+//     Replace litert-support helpers (FileUtil, TensorAudio, TensorBuffer) with standard
+//     Android AssetFileDescriptor + direct ByteBuffer so litert-support is not needed.
+patchFile('TMessagesProj/src/main/java/org/nayagram/platform/ai/VoiceTranscriptionManager.java', (src) => {
+  if (!src.includes('org.tensorflow.lite.support.')) {
+    return src;
+  }
+  let out = src;
+  out = out.replace(
+    /import org\.tensorflow\.lite\.support\.audio\.TensorAudio;\r?\nimport org\.tensorflow\.lite\.support\.common\.FileUtil;\r?\nimport org\.tensorflow\.lite\.support\.tensorbuffer\.TensorBuffer;\r?\n/,
+    'import android.content.res.AssetFileDescriptor;\nimport java.io.FileInputStream;\nimport java.nio.ByteBuffer;\nimport java.nio.ByteOrder;\nimport java.nio.channels.FileChannel;\n'
+  );
+  out = out.replace(
+    /MappedByteBuffer modelBuffer = FileUtil\.loadMappedFile\(\s*context,\s*"models\/speech_to_text_model\.tflite"\);/,
+    'MappedByteBuffer modelBuffer = loadMappedModelFile(context, "models/speech_to_text_model.tflite");'
+  );
+  out = out.replace(
+    /            \/\/ Step 3: Convert audio to TensorFlow input format\r?\n            TensorAudio audioTensor = prepareAudioTensor\(audioData, detectedLanguage\);\r?\n            \r?\n            \/\/ Step 4: Run inference \(on-device processing\)\r?\n            Map<Integer, Object> outputMap = new HashMap<>\(\);\r?\n            TensorBuffer outputBuffer = TensorBuffer\.createFixedSize\(\s*new int\[\]\{1, 128\}, org\.tensorflow\.lite\.DataType\.FLOAT32\);\r?\n            outputMap\.put\(0, outputBuffer\.getBuffer\(\)\);\r?\n            \r?\n            long startTime = System\.currentTimeMillis\(\);\r?\n            tfliteInterpreter\.runForMultipleInputsOutputs\(\s*new Object\[\]\{audioTensor\.getTensorBuffer\(\)\.getBuffer\(\)\}, outputMap\);/,
+    '            // Step 3: Convert audio to TensorFlow input format\n' +
+    '            ByteBuffer audioInputBuffer = prepareAudioTensor(audioData, detectedLanguage);\n' +
+    '            \n' +
+    '            // Step 4: Run inference (on-device processing)\n' +
+    '            Map<Integer, Object> outputMap = new HashMap<>();\n' +
+    '            ByteBuffer outputBuffer = ByteBuffer.allocateDirect(128 * 4).order(ByteOrder.nativeOrder());\n' +
+    '            outputMap.put(0, outputBuffer);\n' +
+    '            \n' +
+    '            long startTime = System.currentTimeMillis();\n' +
+    '            tfliteInterpreter.runForMultipleInputsOutputs(\n' +
+    '                    new Object[]{audioInputBuffer}, outputMap);'
+  );
+  out = out.replace(
+    /    private TensorAudio prepareAudioTensor\(byte\[\] audioData, Language language\) \{[\s\S]*?return tensorAudio;\r?\n    \}/,
+    '    private MappedByteBuffer loadMappedModelFile(Context ctx, String assetPath) throws IOException {\n' +
+    '        try (AssetFileDescriptor afd = ctx.getAssets().openFd(assetPath);\n' +
+    '             FileInputStream fis = new FileInputStream(afd.getFileDescriptor());\n' +
+    '             FileChannel channel = fis.getChannel()) {\n' +
+    '            return channel.map(FileChannel.MapMode.READ_ONLY, afd.getStartOffset(), afd.getDeclaredLength());\n' +
+    '        }\n' +
+    '    }\n\n' +
+    '    private ByteBuffer prepareAudioTensor(byte[] audioData, Language language) {\n' +
+    '        int sampleCount = audioData.length / 2;\n' +
+    '        short[] shortData = new short[sampleCount];\n' +
+    '        ByteBuffer.wrap(audioData).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(shortData);\n' +
+    '        ByteBuffer inputBuffer = ByteBuffer.allocateDirect(sampleCount * 4).order(ByteOrder.nativeOrder());\n' +
+    '        for (int i = 0; i < sampleCount; i++) {\n' +
+    '            inputBuffer.putFloat(shortData[i] / 32768.0f);\n' +
+    '        }\n' +
+    '        inputBuffer.rewind();\n' +
+    '        return inputBuffer;\n' +
+    '    }'
+  );
+  out = out.replace(/private String decodeTranscription\(TensorBuffer outputBuffer\)/, 'private String decodeTranscription(ByteBuffer outputBuffer)');
+  out = out.replace(/private float calculateConfidence\(TensorBuffer outputBuffer\)/, 'private float calculateConfidence(ByteBuffer outputBuffer)');
+  return out;
+});
+
+// 4c. Tools/totp-rfc-test/build.gradle: add Google Maven Central mirror before mavenCentral()
+//     to prevent HTTP 429 rate-limiting failures on GitHub runners.
+patchFile('Tools/totp-rfc-test/build.gradle', (src) => {
+  if (src.includes('maven-central.storage-download.googleapis.com')) {
+    return src;
+  }
+  return src.replace(
+    /repositories\s*\{\s*\n/,
+    'repositories {\n    maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }\n'
+  );
 });
 
 // 5. Other app modules: remove overlapping sourceSets { main { jniLibs/res/assets } } blocks
@@ -191,20 +271,49 @@ patchFile('TMessagesProj/src/main/java/org/telegram/tgnet/TLRPC.java', (src) => 
 });
 
 // 7. .github/workflows/build.yml
-//    - Add a fast-fail Java compile step before native CMake assembly so any Java error fails in ~2 min.
-//    - Remove redundant --rerun-tasks from Build Release AAB (Clean already ran and Step 16 already ran --rerun-tasks).
+//    - Run Java + Manifest + Resources fast-fail check before native CMake assembly (~2.5 min).
+//    - Remove redundant --rerun-tasks from Build Release AAB.
 patchFile('.github/workflows/build.yml', (src) => {
   let out = src;
 
-  if (!out.includes(':TMessagesProj:compileReleaseJavaWithJavac')) {
-    out = out.replace(
-      /      - name: Assemble VoIP Native Libs \(Fat Release, no cache\)\n/,
-      '      - name: Compile Java Sources (Fast Fail Check)\n' +
-        '        run: |\n' +
-        '          ./gradlew :TMessagesProj:compileReleaseJavaWithJavac \\\n' +
-        '            --no-build-cache --stacktrace\n\n' +
-        '      - name: Assemble VoIP Native Libs (Fat Release, no cache)\n'
-    );
+  out = out.replace(
+    'branches: [ master, feature/nayagram-hub-step1 ]',
+    'branches: [ MasterPro, master, feature/nayagram-hub-step1 ]'
+  );
+  out = out.replace(
+    'branches: [ master ]',
+    'branches: [ MasterPro, master ]'
+  );
+  out = out.replace(
+    "if: github.ref == 'refs/heads/master'",
+    "if: github.ref == 'refs/heads/MasterPro' || github.ref == 'refs/heads/master'"
+  );
+
+  out = out.replace(
+    /      - name: Test production TOTP library against RFC 6238 vectors\n        run: \.\/gradlew --no-daemon -p Tools\/totp-rfc-test rfc6238Test\n/,
+    '      - name: Test production TOTP library against RFC 6238 vectors\n' +
+      '        run: |\n' +
+      '          ./gradlew --no-daemon -p Tools/totp-rfc-test rfc6238Test || (sleep 5 && ./gradlew --no-daemon -p Tools/totp-rfc-test rfc6238Test)\n'
+  );
+
+  if (!out.includes(':TMessagesProj_App:processBundleAfat_SDK23ReleaseMainManifest')) {
+    if (out.includes('./gradlew :TMessagesProj:compileReleaseJavaWithJavac \\\n            --no-build-cache --stacktrace')) {
+      out = out.replace(
+        './gradlew :TMessagesProj:compileReleaseJavaWithJavac \\\n            --no-build-cache --stacktrace',
+        './gradlew :TMessagesProj:compileReleaseJavaWithJavac \\\n            :TMessagesProj_App:processBundleAfat_SDK23ReleaseMainManifest \\\n            :TMessagesProj_App:processBundleAfat_SDK23ReleaseResources \\\n            --no-build-cache --stacktrace'
+      );
+    } else if (!out.includes(':TMessagesProj:compileReleaseJavaWithJavac')) {
+      out = out.replace(
+        /      - name: Assemble VoIP Native Libs \(Fat Release, no cache\)\n/,
+        '      - name: Compile Java Sources (Fast Fail Check)\n' +
+          '        run: |\n' +
+          '          ./gradlew :TMessagesProj:compileReleaseJavaWithJavac \\\n' +
+          '            :TMessagesProj_App:processBundleAfat_SDK23ReleaseMainManifest \\\n' +
+          '            :TMessagesProj_App:processBundleAfat_SDK23ReleaseResources \\\n' +
+          '            --no-build-cache --stacktrace\n\n' +
+          '      - name: Assemble VoIP Native Libs (Fat Release, no cache)\n'
+      );
+    }
   }
 
   out = out.replace(

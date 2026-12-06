@@ -17,8 +17,7 @@ try {
   firestoreInstance = initializeFirestore(
     app,
     {
-      experimentalForceLongPolling: true,
-      experimentalLongPollingOptions: { timeoutSeconds: 20 },
+      experimentalAutoDetectLongPolling: true,
     },
     firebaseConfig.firestoreDatabaseId
   );
@@ -137,6 +136,9 @@ export async function testConnection(): Promise<boolean> {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
   } catch (error) {
+    if (error instanceof Error && (error.name === 'AbortError' || error.message.includes('AbortError'))) {
+      return true;
+    }
     if (error instanceof Error && error.message.includes('the client is offline')) {
       try {
         await enableNetwork(db);
@@ -144,6 +146,9 @@ export async function testConnection(): Promise<boolean> {
         await getDocFromServer(doc(db, 'test', 'connection'));
         return true;
       } catch (retryError) {
+        if (retryError instanceof Error && retryError.name === 'AbortError') {
+          return true;
+        }
         if (retryError instanceof Error && retryError.message.includes('the client is offline')) {
           console.warn('Firestore backend temporarily unreachable (client offline).');
           return false;
@@ -155,4 +160,4 @@ export async function testConnection(): Promise<boolean> {
   }
 }
 
-void testConnection();
+void testConnection().catch(() => {});

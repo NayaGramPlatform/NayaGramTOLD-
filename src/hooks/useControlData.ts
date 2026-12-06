@@ -46,13 +46,15 @@ export function useControlData(): ControlDataState {
     if (!authReady) return;
     setFirestoreError(null);
 
+    let active = true;
     const unsubs: Unsubscribe[] = [];
     let resolvedCount = 0;
     const expectedStreams = isBootstrappedOwner ? 6 : 4;
     const safetyTimer = window.setTimeout(() => {
-      setLoading(false);
+      if (active) setLoading(false);
     }, 6000);
     const markResolved = () => {
+      if (!active) return;
       setFirestoreError(null);
       resolvedCount += 1;
       if (resolvedCount >= expectedStreams) {
@@ -62,12 +64,20 @@ export function useControlData(): ControlDataState {
     };
 
     const onError = (path: string, op: OperationType) => (err: unknown) => {
+      if (!active) return;
+      const errName = err instanceof Error ? err.name : '';
+      const errMsg = err instanceof Error ? err.message : String(err ?? '');
+      if (errName === 'AbortError' || errMsg.includes('AbortError')) {
+        return;
+      }
       window.clearTimeout(safetyTimer);
       setLoading(false);
       try {
         handleFirestoreError(err, op, path);
       } catch (wrapped) {
-        setFirestoreError(wrapped instanceof Error ? wrapped.message : String(wrapped));
+        if (active) {
+          setFirestoreError(wrapped instanceof Error ? wrapped.message : String(wrapped));
+        }
       }
     };
 
@@ -196,6 +206,7 @@ export function useControlData(): ControlDataState {
     }
 
     return () => {
+      active = false;
       window.clearTimeout(safetyTimer);
       unsubs.forEach((fn) => fn());
     };

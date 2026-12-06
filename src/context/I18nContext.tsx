@@ -335,10 +335,18 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     if (nextTheme === theme) return;
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     const docAny = document as Document & {
-      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+      startViewTransition?: (cb: () => void) => {
+        ready?: Promise<void>;
+        finished?: Promise<void>;
+        updateCallbackDone?: Promise<void>;
+      };
     };
 
-    if (!reduceMotion && typeof docAny.startViewTransition === 'function') {
+    if (
+      !reduceMotion &&
+      document.visibilityState === 'visible' &&
+      typeof docAny.startViewTransition === 'function'
+    ) {
       try {
         const rect = e?.currentTarget?.getBoundingClientRect();
         const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 36;
@@ -352,12 +360,15 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
         document.documentElement.style.setProperty('--theme-y', `${Math.round(y)}px`);
         document.documentElement.style.setProperty('--theme-r', `${Math.ceil(maxRadius)}px`);
 
-        docAny.startViewTransition(() => {
+        const transition = docAny.startViewTransition(() => {
           flushSync(() => {
             setThemeState(nextTheme);
           });
           applyThemeToDom(nextTheme);
         });
+        void transition?.ready?.catch(() => {});
+        void transition?.finished?.catch(() => {});
+        void transition?.updateCallbackDone?.catch(() => {});
         return;
       } catch {
         // Fall back to direct switch if browser cancels ViewTransition
