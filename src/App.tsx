@@ -225,7 +225,7 @@ export default function App() {
                 ক্বালবে সালীম
               </span>
               <span className="font-display text-[11px] font-bold text-[#0891B2] dark:text-cyan-300">
-                v3.4.5
+                v3.4.5 QS
               </span>
             </span>
           </button>
@@ -327,7 +327,7 @@ export default function App() {
         {/* Quiet Footer */}
         <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-[#DCE8F5] pt-5 text-xs text-[#54708C] dark:border-[#183154] dark:text-[#8FB0D2]">
           <span>
-            Qalbe Salim v3.4.5 · প্রশান্ত হৃদয়ের সঙ্গী · org.nayagram.qalbesalim · সম্পূর্ণ অফলাইন ও বিজ্ঞাপনমুক্ত
+            Qalbe Salim v3.4.5 QS · প্রশান্ত হৃদয়ের সঙ্গী · org.nayagram.qalbesalim · সম্পূর্ণ অফলাইন ও বিজ্ঞাপনমুক্ত
           </span>
           <button
             type="button"

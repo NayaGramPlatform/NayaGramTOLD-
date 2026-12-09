@@ -125,9 +125,9 @@ def compute_corpus_sha256(paths: list[pathlib.Path]) -> str:
   {
     id: 'release-ci',
     filename: '.github/workflows/build.yml',
-    titleBn: '৪. Play Store Signed AAB & APK Release CI (Qalbe Salim v3.4.5)',
+    titleBn: '৪. Play Store Signed AAB & APK Release CI (Qalbe Salim v3.4.5 QS)',
     language: 'yaml',
-    code: `name: Build & Release Qalbe Salim v3.4.5 (Signed AAB + APK)
+    code: `name: Build & Release Qalbe Salim v3.4.5 QS (Signed AAB + APK)
 
 on:
   push:
@@ -147,14 +147,14 @@ jobs:
         run: python3 tools/patch_gradle_signing.py
       - name: Build Signed Play Store AAB & Universal APK
         run: |
-          flutter build appbundle --release --build-name=3.4.5 --build-number=4
-          flutter build apk --release --build-name=3.4.5 --build-number=4
-      - name: Publish GitHub Release (Qalbe Salim v3.4.5)
+          flutter build appbundle --release --build-name="3.4.5 QS" --build-number=4
+          flutter build apk --release --build-name="3.4.5 QS" --build-number=4
+      - name: Publish GitHub Release (Qalbe Salim v3.4.5 QS)
         uses: softprops/action-gh-release@v2
         with:
-          name: "Qalbe Salim v3.4.5"
+          name: "Qalbe Salim v3.4.5 QS"
           files: |
-            dist/QalbeSalim-v3.4.5-Release.aab
-            dist/QalbeSalim-v3.4.5-Release.apk`,
+            dist/QalbeSalim-v3.4.5-QS-Release.aab
+            dist/QalbeSalim-v3.4.5-QS-Release.apk`,
   },
 ];
