@@ -2,22 +2,28 @@
 <html lang="bn">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>NayaGram Control Center</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Qalbe Salim - ক্বালবে সালীম | প্রশান্ত হৃদয়ের সঙ্গী</title>
     <meta
       name="description"
-      content="Official admin control center for NayaGram Android: remote feature switches, announcements, version policies, and community feedback."
+      content="প্রশান্ত হৃদয়ের সঙ্গী — সম্পূর্ণ অফলাইন, বিজ্ঞাপনমুক্ত ও গোপন ইসলামিক আত্মশুদ্ধি অ্যাপ। তাকওয়া ঢাল, কোরআনের মুজিযা, ৫ ওয়াক্ত নামাজ, পবিত্র স্ট্রিক ও গোপন ডায়েরি।"
     />
-    <meta property="og:title" content="NayaGram Control Center" />
+    <meta property="og:title" content="Qalbe Salim - ক্বালবে সালীম" />
     <meta
       property="og:description"
-      content="Official admin control center for NayaGram Android: remote feature switches, announcements, version policies, and community feedback."
+      content="প্রশান্ত হৃদয়ের সঙ্গী — সম্পূর্ণ অফলাইন ইসলামিক আত্মশুদ্ধি অ্যাপ (org.nayagram.qalbesalim)।"
     />
-    <link rel="icon" type="image/png" href="./ng-logo.png" />
+    <meta name="theme-color" content="#0B5ED7" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Qalbe Salim" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <script>
       (function () {
         try {
-          var saved = localStorage.getItem('ng_control_theme_v2');
+          var saved = localStorage.getItem('qalbe_salim_theme_v1');
           if (saved === 'dark') {
             document.documentElement.classList.add('dark');
           } else {
@@ -29,11 +35,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Hind+Siliguri:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Hind+Siliguri:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#F6F8FC] text-slate-900 dark:bg-[#070B16] dark:text-slate-100 antialiased selection:bg-blue-600 selection:text-white">
+  <body class="bg-[#F2F7FC] text-[#0C213A] dark:bg-[#071326] dark:text-[#F4F8FC] antialiased selection:bg-[#0B6E4F] selection:text-white">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -1,462 +1,391 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  BarChart3,
-  Check,
-  Globe,
-  LayoutDashboard,
-  LogIn,
-  LogOut,
-  Megaphone,
-  Menu,
-  MessageSquare,
+  BookHeart,
+  BookOpen,
+  Code2,
+  Home,
   Moon,
-  Rocket,
-  ShieldCheck,
-  Sliders,
-  Smartphone,
-  Sparkles,
+  MoonStar,
   Sun,
-  Users,
-  X,
 } from 'lucide-react';
-import { useFirebase } from './context/FirebaseContext';
-import { useI18n } from './context/I18nContext';
-import { useControlData } from './hooks/useControlData';
-import { OverviewView, type NavSection } from './components/OverviewView';
-import { FeatureFlagsView } from './components/FeatureFlagsView';
-import { AnnouncementsView } from './components/AnnouncementsView';
-import { ReleasesView } from './components/ReleasesView';
-import { CommunityHubView } from './components/CommunityHubView';
-import { MetricsView } from './components/MetricsView';
-import { AdminsView } from './components/AdminsView';
-import { AndroidSyncView } from './components/AndroidSyncView';
-import { DarkAmbientCanvas } from './components/DarkAmbientCanvas';
-import { BrandLogo } from './components/BrandLogo';
-import { formatFriendlyError } from './firebase';
+import {
+  DiaryEntry,
+  deleteDiaryEntry,
+  emptyNamazLog,
+  getTodayKey,
+  loadDiaryEntries,
+  loadVaultState,
+  NamazKey,
+  QalbeVaultState,
+  saveDiaryEntry,
+  saveVaultState,
+} from './qalbe/storage/localVault';
+import { HomeView } from './qalbe/components/HomeView';
+import { LibraryView } from './qalbe/components/LibraryView';
+import { NamazZikrView } from './qalbe/components/NamazZikrView';
+import { DiaryDuaView } from './qalbe/components/DiaryDuaView';
+import { TaqwaShieldModal } from './qalbe/components/TaqwaShieldModal';
+import { QiblaCompassModal } from './qalbe/components/QiblaCompassModal';
+import { AppLockScreen } from './qalbe/components/AppLockScreen';
+import { FlutterCodeModal } from './qalbe/components/FlutterCodeModal';
+import { OfflineIndicator, PWAInstallButton } from './qalbe/components/PWAInstallButton';
 
-export function App() {
-  const {
-    user,
-    isAdmin,
-    isBootstrappedOwner,
-    authReady,
-    authBusy,
-    authError,
-    signInWithGoogle,
-    signOutUser,
-    clearAuthError,
-  } = useFirebase();
-  const { lang, toggleLang, theme, setTheme, ambientStars, toggleAmbientStars, t } = useI18n();
-  const data = useControlData();
+type MainTab = 'home' | 'library' | 'namaz' | 'diary';
 
-  const [section, setSection] = useState<NavSection>('overview');
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+const THEME_STORAGE_KEY = 'qalbe_salim_theme_v1';
 
-  const notify = useCallback((msg: string) => {
-    setToast(msg);
+export default function App() {
+  const [vault, setVault] = useState<QalbeVaultState>(() => loadVaultState());
+  const [diaryEntries, setDiaryEntries] = useState<DiaryEntry[]>([]);
+  const [activeTab, setActiveTab] = useState<MainTab>('home');
+  const [taqwaOpen, setTaqwaOpen] = useState(false);
+  const [qiblaOpen, setQiblaOpen] = useState(false);
+  const [flutterModalOpen, setFlutterModalOpen] = useState(false);
+  const [locked, setLocked] = useState<boolean>(() => Boolean(loadVaultState().pinHash));
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(THEME_STORAGE_KEY) === 'dark';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    void loadDiaryEntries().then(setDiaryEntries);
   }, []);
 
   useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 2800);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
+    saveVaultState(vault);
+  }, [vault]);
 
-  const navGroups: Array<{
-    title: string;
-    items: Array<{
-      id: NavSection;
-      label: string;
-      icon: React.ComponentType<{ className?: string }>;
-    }>;
-  }> = [
-    {
-      title: t('groupOperations'),
-      items: [
-        { id: 'overview', label: t('navOverview'), icon: LayoutDashboard },
-        { id: 'flags', label: t('navFlags'), icon: Sliders },
-        { id: 'announcements', label: t('navAnnouncements'), icon: Megaphone },
-        { id: 'releases', label: t('navReleases'), icon: Rocket },
-      ],
-    },
-    {
-      title: t('groupGrowth'),
-      items: [
-        { id: 'community', label: t('navCommunity'), icon: MessageSquare },
-        { id: 'metrics', label: t('navMetrics'), icon: BarChart3 },
-      ],
-    },
-    {
-      title: t('groupSystem'),
-      items: [
-        { id: 'team', label: t('navTeam'), icon: Users },
-        { id: 'android', label: t('navAndroid'), icon: Smartphone },
-      ],
-    },
+  useEffect(() => {
+    const root = document.documentElement;
+    if (isDark) {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
+    } catch {
+      // Ignore storage error
+    }
+  }, [isDark]);
+
+  useEffect(() => {
+    if (!vault.reminders.enabled) return;
+    const labels: Record<NamazKey, string> = {
+      fajr: 'ফজর',
+      dhuhr: 'যোহর',
+      asr: 'আসর',
+      maghrib: 'মাগরিব',
+      isha: 'এশা',
+    };
+    let lastNotified = '';
+    const check = () => {
+      const now = new Date();
+      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(
+        now.getMinutes()
+      ).padStart(2, '0')}`;
+      const stamp = `${getTodayKey(now)}_${hhmm}`;
+      if (stamp === lastNotified) return;
+      (Object.keys(labels) as NamazKey[]).forEach((k) => {
+        if (vault.reminders.times[k] === hhmm) {
+          lastNotified = stamp;
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            try {
+              new Notification(`ক্বালবে সালীম · ${labels[k]} নামাজের সময়`, {
+                body: 'অজু করে প্রশান্ত হৃদয়ে নামাজ আদায় করুন।',
+                icon: '/pwa-192x192.png',
+              });
+            } catch {
+              // Browser notification restriction
+            }
+          }
+        }
+      });
+    };
+    const id = window.setInterval(check, 30000);
+    return () => window.clearInterval(id);
+  }, [vault.reminders]);
+
+  const handleToggleNamaz = useCallback((key: NamazKey) => {
+    const today = getTodayKey();
+    setVault((prev) => {
+      const current = prev.namazByDate[today] || emptyNamazLog();
+      return {
+        ...prev,
+        namazByDate: {
+          ...prev.namazByDate,
+          [today]: {
+            ...current,
+            [key]: !current[key],
+          },
+        },
+      };
+    });
+  }, []);
+
+  const handleIncrementZikr = useCallback((zikrId: string, target: number) => {
+    const today = getTodayKey();
+    setVault((prev) => {
+      const dayMap = prev.zikrDoneByDate[today] || {};
+      const current = dayMap[zikrId] || 0;
+      const next = current >= target ? 0 : current + 1;
+      return {
+        ...prev,
+        zikrDoneByDate: {
+          ...prev.zikrDoneByDate,
+          [today]: {
+            ...dayMap,
+            [zikrId]: next,
+          },
+        },
+      };
+    });
+  }, []);
+
+  const handleNightlyCheckIn = useCallback((status: 'won' | 'trying') => {
+    const today = getTodayKey();
+    setVault((prev) => ({
+      ...prev,
+      nightlyCheckIns: {
+        ...prev.nightlyCheckIns,
+        [today]: { date: today, status, timestamp: Date.now() },
+      },
+    }));
+  }, []);
+
+  const handleResetStreak = useCallback(() => {
+    setVault((prev) => {
+      const elapsedDays = Math.floor((Date.now() - prev.streakStartMs) / 86400000);
+      return {
+        ...prev,
+        bestStreakDays: Math.max(prev.bestStreakDays, elapsedDays),
+        streakStartMs: Date.now(),
+      };
+    });
+  }, []);
+
+  const handleTaqwaVictory = useCallback(() => {
+    setVault((prev) => ({
+      ...prev,
+      taqwaVictories: prev.taqwaVictories + 1,
+    }));
+  }, []);
+
+  const handleSaveDiary = useCallback(async (entry: DiaryEntry) => {
+    const updated = await saveDiaryEntry(entry);
+    setDiaryEntries(updated);
+  }, []);
+
+  const handleDeleteDiary = useCallback(async (id: string) => {
+    const updated = await deleteDiaryEntry(id);
+    setDiaryEntries(updated);
+  }, []);
+
+  if (locked && vault.pinHash) {
+    return (
+      <AppLockScreen
+        pinHash={vault.pinHash}
+        biometricEnabled={vault.biometricEnabled}
+        onUnlock={() => setLocked(false)}
+      />
+    );
+  }
+
+  const navItems: {
+    id: MainTab;
+    labelBn: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    { id: 'home', labelBn: 'হোম', icon: Home },
+    { id: 'library', labelBn: 'কোরআন ও ৯৯ নাম', icon: BookOpen },
+    { id: 'namaz', labelBn: 'নামাজ ও তাসবিহ', icon: MoonStar },
+    { id: 'diary', labelBn: 'ডায়েরি ও দোয়া', icon: BookHeart },
   ];
 
-  const allNav = navGroups.flatMap((g) => g.items);
-  const activeNav = allNav.find((n) => n.id === section) ?? allNav[0];
-
-  const selectSection = (next: NavSection) => {
-    setSection(next);
-    setDrawerOpen(false);
-  };
-
   return (
-    <div className="min-h-screen w-full overflow-x-clip bg-[#F6F8FC] dark:bg-[#070B16] text-slate-900 dark:text-slate-100 flex relative">
-      <DarkAmbientCanvas />
-
-      {/* Subtle architectural sapphire radial aura in Dark Mode */}
-      <div
-        aria-hidden="true"
-        className="hidden dark:block fixed -top-24 right-0 w-[48rem] h-[30rem] pointer-events-none z-0 bg-radial from-blue-600/14 via-indigo-600/6 to-transparent blur-3xl"
-      />
-      <div
-        aria-hidden="true"
-        className="block dark:hidden fixed -top-24 right-0 w-[44rem] h-[24rem] pointer-events-none z-0 bg-radial from-blue-500/8 via-indigo-400/4 to-transparent blur-3xl"
-      />
-
-      {drawerOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs lg:hidden"
-          onClick={() => setDrawerOpen(false)}
-        />
-      )}
-
-      <aside
-        className={`fixed lg:sticky top-0 left-0 z-50 h-screen w-64 shrink-0 bg-white/95 dark:bg-[#0B1224]/95 backdrop-blur-xl border-r border-slate-200/90 dark:border-slate-800/90 flex flex-col transition-transform duration-200 ease-out ${
-          drawerOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        }`}
-      >
-        <div className="h-16 px-4 border-b border-slate-200/80 dark:border-slate-800/80 flex items-center justify-between gap-2">
+    <div className="min-h-screen bg-[#EEF5FD] text-[#081D38] transition-colors duration-200 dark:bg-[#040D1E] dark:text-[#F5F9FF]">
+      {/* Top Bar Contract: Brand — 4 Single-line Nav Links — Action */}
+      <header className="sticky top-0 z-30 border-b border-[#CEE1F6] bg-white/92 backdrop-blur-md dark:border-[#1B3763] dark:bg-[#07152C]/92">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-6 px-4 sm:px-6">
           <button
             type="button"
-            onClick={() => selectSection('overview')}
-            className="flex items-center gap-3 min-w-0 text-left cursor-pointer group"
+            onClick={() => setActiveTab('home')}
+            className="flex shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap text-left"
           >
-            <BrandLogo size="md" />
-            <span className="font-display font-bold text-[15px] tracking-tight text-slate-900 dark:text-white whitespace-nowrap truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-              {t('brand')}
+            <img
+              src="/pwa-512x512.png"
+              alt="Qalbe Salim Logo"
+              className="h-9 w-9 rounded-full bg-white object-contain p-0.5 ring-1 ring-cyan-400/50"
+            />
+            <span className="flex items-baseline gap-1.5">
+              <span className="font-display text-base font-extrabold tracking-tight text-[#06214E] dark:text-white">
+                ক্বালবে সালীম
+              </span>
+              <span className="font-display text-[11px] font-bold text-[#0891B2] dark:text-cyan-300">
+                v3.4.5
+              </span>
             </span>
           </button>
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(false)}
-            className="p-2 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 lg:hidden cursor-pointer rounded-lg"
-            aria-label="Close navigation"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
 
-        <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
-          {navGroups.map((group) => (
-            <div key={group.title} className="space-y-1">
-              <div className="px-3 pb-1 text-[11px] font-semibold text-slate-400 dark:text-slate-500 tracking-wide">
-                {group.title}
-              </div>
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const active = section === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => selectSection(item.id)}
-                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-xl transition-all whitespace-nowrap cursor-pointer ${
-                      active
-                        ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-[0_6px_16px_-6px_rgba(37,99,235,0.65)]'
-                        : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100/90 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-slate-100'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-
-        <div className="p-3 border-t border-slate-200/80 dark:border-slate-800/80 space-y-2.5">
-          {theme === 'dark' && (
-            <button
-              type="button"
-              onClick={toggleAmbientStars}
-              className="w-full flex items-center justify-between px-3.5 py-2 text-xs font-medium text-slate-300 bg-slate-900/90 hover:bg-slate-800 border border-slate-800 rounded-xl transition-colors cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-2">
-                <Sparkles className="w-3.5 h-3.5 text-sky-400" />
-                {t('ambientStars')}
-              </span>
-              <span className={ambientStars ? 'text-emerald-400 font-semibold' : 'text-slate-500'}>
-                {ambientStars ? (lang === 'bn' ? 'চালু' : 'On') : lang === 'bn' ? 'বন্ধ' : 'Off'}
-              </span>
-            </button>
-          )}
-
-          {user && (
-            <div className="px-3.5 py-3 bg-slate-50 dark:bg-[#080E1D] border border-slate-200 dark:border-slate-800 rounded-xl space-y-2.5">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center text-xs font-bold shrink-0">
-                  {(user.displayName || user.email || 'N').slice(0, 1).toUpperCase()}
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                    {user.displayName || user.email}
-                  </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1 mt-0.5">
-                    {isAdmin && <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />}
-                    <span className="truncate">
-                      {isBootstrappedOwner
-                        ? t('ownerAccess')
-                        : isAdmin
-                          ? t('adminAccess')
-                          : t('viewerAccess')}
-                    </span>
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={authBusy}
-                onClick={() => void signOutUser()}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-800 rounded-lg transition-colors cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                {t('signOut')}
-              </button>
-            </div>
-          )}
-        </div>
-      </aside>
-
-      <div className="flex-1 min-w-0 flex flex-col relative z-10">
-        <header className="sticky top-0 z-30 h-14 bg-white/88 dark:bg-[#070B16]/85 backdrop-blur-xl border-b border-slate-200/90 dark:border-slate-800/90 px-3 sm:px-8 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="p-2 -ml-1 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl lg:hidden cursor-pointer"
-              aria-label="Open navigation"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="lg:hidden">
-                <BrandLogo size="sm" />
-              </span>
-              <span className="text-slate-500 dark:text-slate-400 hidden sm:inline whitespace-nowrap">
-                {t('brand')}
-              </span>
-              <span className="text-slate-400 hidden sm:inline" aria-hidden="true">/</span>
-              <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                {activeNav.label}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={toggleLang}
-              aria-label="Switch language"
-              className="ng-btn-secondary !px-2.5 !py-1.5 !text-xs"
-            >
-              <Globe className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-              <span>{lang === 'bn' ? 'EN' : 'বাংলা'}</span>
-            </button>
-
-            <div
-              role="group"
-              aria-label="Theme mode"
-              className="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700/90 rounded-xl shrink-0"
-            >
-              <button
-                type="button"
-                aria-pressed={theme === 'light'}
-                onClick={(e) => setTheme('light', e)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
-                  theme === 'light'
-                    ? 'bg-white text-blue-700 shadow-xs ring-1 ring-slate-200/80'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
-              >
-                <Sun className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">{t('lightMode')}</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={theme === 'dark'}
-                onClick={(e) => setTheme('dark', e)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap ${
-                  theme === 'dark'
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                }`}
-              >
-                <Moon className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">{t('darkMode')}</span>
-              </button>
-            </div>
-
-            {!authReady ? (
-              <div className="h-8 w-20 bg-slate-200 dark:bg-slate-800 rounded-xl animate-pulse" />
-            ) : !user ? (
-              <button
-                type="button"
-                disabled={authBusy}
-                onClick={() => void signInWithGoogle()}
-                className="ng-btn-primary !px-3.5 !py-1.5 !text-xs"
-              >
-                <LogIn className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">{t('signInGoogle')}</span>
-                <span className="sm:hidden">{lang === 'bn' ? 'সাইন ইন' : 'Sign in'}</span>
-              </button>
-            ) : (
-              <div className="hidden md:flex items-center gap-2 pl-2.5 ml-1 border-l border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                <span className="font-mono">{user.email}</span>
-                {isAdmin && (
-                  <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                    {isBootstrappedOwner ? t('ownerAccess') : t('adminAccess')}
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-        </header>
-
-        {(authError || data.firestoreError) && (
-          <div className="px-4 sm:px-8 pt-4">
-            <div className="max-w-6xl mx-auto p-3.5 text-xs sm:text-sm text-rose-800 dark:text-rose-200 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-900 rounded-xl flex items-start justify-between gap-3">
-              <span className="leading-relaxed break-words min-w-0">
-                {formatFriendlyError(authError || data.firestoreError, lang)}
-              </span>
-              {authError && (
+          <nav className="hidden items-center gap-6 md:flex" aria-label="মূল নেভিগেশন">
+            {navItems.map((item) => {
+              const active = activeTab === item.id;
+              return (
                 <button
+                  key={item.id}
                   type="button"
-                  onClick={clearAuthError}
-                  className="text-rose-700 dark:text-rose-300 font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`cursor-pointer whitespace-nowrap shrink-0 border-b-2 py-1 text-sm font-bold transition-colors ${
+                    active
+                      ? 'border-[#0891B2] text-[#1D4ED8] dark:border-cyan-400 dark:text-cyan-300'
+                      : 'border-transparent text-[#466380] hover:text-[#1D4ED8] dark:text-[#A4BFE0] dark:hover:text-white'
+                  }`}
                 >
-                  {lang === 'bn' ? 'বন্ধ করুন' : 'Dismiss'}
+                  {item.labelBn}
                 </button>
-              )}
-            </div>
+              );
+            })}
+          </nav>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <PWAInstallButton />
+            <button
+              type="button"
+              onClick={() => setIsDark((d) => !d)}
+              className="flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-2xl border border-[#CBE0F5] bg-[#F3F8FF] text-[#1D4ED8] transition-colors hover:bg-[#E5F1FE] dark:border-[#1E3D6A] dark:bg-[#0D213D] dark:text-cyan-300 dark:hover:bg-[#143056]"
+              aria-label={isDark ? 'লাইট মোড চালু করুন' : 'ডার্ক মোড চালু করুন'}
+            >
+              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
           </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto max-w-6xl px-4 pb-24 pt-6 sm:px-6 md:pb-12">
+        {activeTab === 'home' && (
+          <HomeView
+            vault={vault}
+            onOpenTaqwaShield={() => setTaqwaOpen(true)}
+            onOpenQibla={() => setQiblaOpen(true)}
+            onToggleNamaz={handleToggleNamaz}
+            onNightlyCheckIn={handleNightlyCheckIn}
+            onResetStreak={handleResetStreak}
+            onNavigateTab={setActiveTab}
+          />
         )}
 
-        <main className="flex-1 p-4 sm:p-8 pb-24 lg:pb-8">
-          <div className="max-w-6xl mx-auto">
-            {section === 'overview' && (
-              <OverviewView data={data} onNavigate={setSection} onNotify={notify} />
-            )}
-            {section === 'flags' && (
-              <FeatureFlagsView flags={data.flags} loading={data.loading} onNotify={notify} />
-            )}
-            {section === 'announcements' && (
-              <AnnouncementsView announcements={data.announcements} loading={data.loading} />
-            )}
-            {section === 'releases' && (
-              <ReleasesView config={data.remoteConfig} loading={data.loading} />
-            )}
-            {section === 'community' && (
-              <CommunityHubView items={data.feedbackItems} loading={data.loading} />
-            )}
-            {section === 'metrics' && (
-              <MetricsView metrics={data.metrics} loading={data.loading} onNotify={notify} />
-            )}
-            {section === 'team' && (
-              <AdminsView admins={data.admins} loading={data.loading} onNotify={notify} />
-            )}
-            {section === 'android' && <AndroidSyncView data={data} onNotify={notify} />}
-          </div>
-        </main>
+        {activeTab === 'library' && <LibraryView />}
 
-        <footer className="px-4 sm:px-8 py-5 pb-24 lg:pb-5 border-t border-slate-200/90 dark:border-slate-800/90 text-xs text-slate-500 dark:text-slate-400">
-          <div className="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <span>© {new Date().getFullYear()} NayaGram Labs · NayaGram Control Center</span>
-            <div className="flex items-center gap-3">
-              <a
-                href="https://github.com/NayaGramPlatform/NayaGram-Control"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-              >
-                GitHub Repository
-              </a>
-              <span aria-hidden="true">·</span>
-              <a
-                href="https://nayagramplatform.github.io/ALAPGRAM/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
-              >
-                OTP Security Portal
-              </a>
-            </div>
-          </div>
+        {activeTab === 'namaz' && (
+          <NamazZikrView
+            vault={vault}
+            onToggleNamaz={handleToggleNamaz}
+            onIncrementZikr={handleIncrementZikr}
+            onTasbihTap={() =>
+              setVault((prev) => ({ ...prev, tasbihCount: prev.tasbihCount + 1 }))
+            }
+            onTasbihReset={() => setVault((prev) => ({ ...prev, tasbihCount: 0 }))}
+            onTasbihPresetChange={(idx) =>
+              setVault((prev) => ({ ...prev, tasbihPresetIndex: idx, tasbihCount: 0 }))
+            }
+            onUpdateReminders={(enabled, times) =>
+              setVault((prev) => ({ ...prev, reminders: { enabled, times } }))
+            }
+            onOpenQibla={() => setQiblaOpen(true)}
+          />
+        )}
+
+        {activeTab === 'diary' && (
+          <DiaryDuaView
+            vault={vault}
+            diaryEntries={diaryEntries}
+            onSaveDiary={handleSaveDiary}
+            onDeleteDiary={handleDeleteDiary}
+            onUpdateSecurity={(pinHash, biometricEnabled, biometricCredentialId) =>
+              setVault((prev) => ({
+                ...prev,
+                pinHash,
+                biometricEnabled,
+                biometricCredentialId,
+              }))
+            }
+            onRestoreBackup={async (restoredVault, restoredEntries) => {
+              setVault(restoredVault);
+              for (const entry of restoredEntries) {
+                await handleSaveDiary(entry);
+              }
+            }}
+            onLockNow={() => setLocked(true)}
+            onOpenFlutterCode={() => setFlutterModalOpen(true)}
+          />
+        )}
+
+        {/* Quiet Footer */}
+        <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-[#DCE8F5] pt-5 text-xs text-[#54708C] dark:border-[#183154] dark:text-[#8FB0D2]">
+          <span>
+            Qalbe Salim v3.4.5 · প্রশান্ত হৃদয়ের সঙ্গী · org.nayagram.qalbesalim · সম্পূর্ণ অফলাইন ও বিজ্ঞাপনমুক্ত
+          </span>
+          <button
+            type="button"
+            onClick={() => setFlutterModalOpen(true)}
+            className="inline-flex cursor-pointer items-center gap-1.5 font-bold text-[#1D4ED8] hover:underline dark:text-cyan-300"
+          >
+            <Code2 className="h-3.5 w-3.5" />
+            Java + JS + Python + Flutter কোড
+          </button>
         </footer>
+      </main>
 
-        {/* Mobile Bottom Navigation Bar */}
-        <nav
-          aria-label="Mobile navigation"
-          className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-[#0B1224]/95 backdrop-blur-xl border-t border-slate-200/90 dark:border-slate-800/90 px-2 py-1.5 grid grid-cols-5 gap-1 shadow-[0_-6px_20px_-10px_rgba(15,23,42,0.18)]"
-        >
-          {(
-            [
-              { id: 'overview', label: t('navOverview'), icon: LayoutDashboard },
-              { id: 'flags', label: t('navFlags'), icon: Sliders },
-              { id: 'announcements', label: t('navAnnouncements'), icon: Megaphone },
-              { id: 'android', label: t('navAndroid'), icon: Smartphone },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = section === tab.id;
+      {/* Mobile Bottom Navigation Bar (Thumb-Zone Anchor) */}
+      <nav
+        className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#CEE1F6] bg-white/95 backdrop-blur-md pb-safe dark:border-[#1B3763] dark:bg-[#07152C]/95 md:hidden"
+        aria-label="মোবাইল নেভিগেশন"
+      >
+        <div className="grid h-16 grid-cols-4 items-center">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
             return (
               <button
-                key={tab.id}
+                key={item.id}
                 type="button"
-                onClick={() => selectSection(tab.id)}
-                className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-semibold transition-colors cursor-pointer min-w-0 ${
+                onClick={() => setActiveTab(item.id)}
+                className={`flex min-h-[48px] flex-col items-center justify-center gap-1 transition-colors ${
                   active
-                    ? 'text-blue-600 dark:text-blue-400 bg-blue-50/90 dark:bg-blue-950/50'
-                    : 'text-slate-500 dark:text-slate-400'
+                    ? 'text-[#1D4ED8] dark:text-cyan-300'
+                    : 'text-[#5A7692] dark:text-[#8CA9C7]'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate max-w-full">{tab.label}</span>
+                <Icon className="h-5 w-5" />
+                <span className="text-[11px] font-bold tracking-tight">{item.labelBn}</span>
               </button>
             );
           })}
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-xl text-[10px] font-semibold transition-colors cursor-pointer min-w-0 ${
-              drawerOpen
-                ? 'text-blue-600 dark:text-blue-400 bg-blue-50/90 dark:bg-blue-950/50'
-                : 'text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            <Menu className="w-4 h-4 shrink-0" />
-            <span className="truncate max-w-full">{lang === 'bn' ? 'আরও' : 'More'}</span>
-          </button>
-        </nav>
-      </div>
-
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-20 lg:bottom-5 right-4 lg:right-5 z-50 flex items-center gap-2.5 px-4 py-3 text-xs sm:text-sm font-semibold text-white bg-slate-900/95 dark:bg-[#0F1A33]/95 backdrop-blur-md border border-slate-700/80 rounded-xl shadow-2xl max-w-[calc(100vw-2rem)]"
-        >
-          <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span className="break-words">{toast}</span>
         </div>
-      )}
+      </nav>
+
+      {/* Full-Screen Taqwa Shield */}
+      <TaqwaShieldModal
+        open={taqwaOpen}
+        onClose={() => setTaqwaOpen(false)}
+        onVictory={handleTaqwaVictory}
+        totalVictories={vault.taqwaVictories}
+      />
+
+      {/* Offline Qibla Compass Modal */}
+      <QiblaCompassModal open={qiblaOpen} onClose={() => setQiblaOpen(false)} />
+
+      {/* Flutter + Java + Python Code Modal */}
+      <FlutterCodeModal
+        open={flutterModalOpen}
+        onClose={() => setFlutterModalOpen(false)}
+      />
+
+      <OfflineIndicator />
     </div>
   );
 }
-
-export default App;

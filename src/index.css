@@ -3,12 +3,9 @@
 
 @layer base {
   :root {
-    --font-display: 'Plus Jakarta Sans', 'Hind Siliguri', system-ui, -apple-system, sans-serif;
-    --font-body: 'DM Sans', 'Hind Siliguri', system-ui, -apple-system, sans-serif;
-    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-    --theme-x: 92%;
-    --theme-y: 28px;
-    --theme-r: 150vmax;
+    --font-bengali: 'Hind Siliguri', system-ui, -apple-system, sans-serif;
+    --font-display: 'Poppins', 'Hind Siliguri', system-ui, -apple-system, sans-serif;
+    --font-arabic: 'Amiri Quran', 'Scheherazade New', serif;
     color-scheme: light;
   }
 
@@ -17,7 +14,7 @@
   }
 
   html {
-    font-family: var(--font-body);
+    font-family: var(--font-bengali);
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -29,82 +26,92 @@
   }
 
   html.dark body {
-    letter-spacing: 0.005em;
+    letter-spacing: 0.008em;
   }
 
-  h1, h2, h3, h4, .font-display {
+  .font-display {
     font-family: var(--font-display);
   }
 
-  code, pre, .font-mono {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
+  .font-arabic {
+    font-family: var(--font-arabic);
+    direction: rtl;
+    line-height: 2.15;
+    font-weight: 400;
   }
 }
 
 @layer components {
-  .ng-card {
-    @apply bg-white dark:bg-[#0D1528]/92 border border-slate-200/90 dark:border-slate-800/90 rounded-2xl;
+  .qs-surface {
+    @apply bg-white dark:bg-[#0A1A34] border border-[#CEE1F6] dark:border-[#1D3B68] rounded-3xl;
     box-shadow:
-      0 1px 2px rgba(15, 23, 42, 0.04),
-      0 10px 28px -18px rgba(15, 23, 42, 0.12);
+      0 2px 4px rgba(7, 35, 82, 0.05),
+      0 18px 38px -18px rgba(11, 58, 117, 0.18);
   }
 
-  .dark .ng-card {
+  .dark .qs-surface {
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.05),
-      0 14px 36px -22px rgba(0, 0, 0, 0.72);
+      inset 0 1px 0 rgba(103, 232, 249, 0.08),
+      0 22px 44px -20px rgba(2, 6, 18, 0.78);
   }
 
-  .ng-btn-primary {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white rounded-xl whitespace-nowrap shrink-0 cursor-pointer select-none disabled:opacity-55 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-[#070B16];
-    background: linear-gradient(180deg, #3B82F6 0%, #2563EB 52%, #1D4ED8 100%);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.26),
-      0 8px 20px -6px rgba(37, 99, 235, 0.52),
-      0 1px 2px rgba(15, 23, 42, 0.22);
-    transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms ease, filter 160ms ease;
+  .qs-hero-gradient {
+    background:
+      radial-gradient(circle at 92% 14%, rgba(34, 211, 238, 0.28) 0%, transparent 44%),
+      radial-gradient(circle at 12% 88%, rgba(16, 185, 129, 0.28) 0%, transparent 48%),
+      linear-gradient(135deg, #06214E 0%, #0A4D84 48%, #057B63 100%);
   }
 
-  .ng-btn-primary:hover {
-    filter: brightness(1.06);
+  .qs-prayer-banner {
+    background: linear-gradient(90deg, #092B64 0%, #0D5E86 52%, #057A66 100%);
+    box-shadow: 0 14px 32px -14px rgba(7, 45, 102, 0.45);
+  }
+
+  .qs-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white rounded-2xl whitespace-nowrap shrink-0 cursor-pointer select-none transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#EEF5FD] dark:focus-visible:ring-offset-[#040D1E];
+    background: linear-gradient(135deg, #059669 0%, #0891B2 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      0 12px 26px -8px rgba(8, 145, 178, 0.5);
+  }
+
+  .qs-btn-primary:hover {
+    filter: brightness(1.07);
     transform: translateY(-1px);
+  }
+
+  .qs-btn-sapphire {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white rounded-2xl whitespace-nowrap shrink-0 cursor-pointer select-none transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400;
+    background: linear-gradient(135deg, #1D4ED8 0%, #0284C7 100%);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.32),
-      0 12px 24px -6px rgba(37, 99, 235, 0.62),
-      0 2px 4px rgba(15, 23, 42, 0.24);
+      inset 0 1px 0 rgba(255, 255, 255, 0.25),
+      0 12px 26px -8px rgba(29, 78, 216, 0.48);
   }
 
-  .ng-btn-primary:active {
-    transform: scale(0.98);
-    filter: brightness(0.97);
+  .qs-btn-sapphire:hover {
+    filter: brightness(1.07);
+    transform: translateY(-1px);
   }
 
-  .ng-btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-100 bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700/90 hover:bg-slate-50 dark:hover:bg-slate-800/90 hover:border-slate-300 dark:hover:border-slate-600 rounded-xl whitespace-nowrap shrink-0 cursor-pointer select-none disabled:opacity-55 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
-    transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease, border-color 150ms ease;
+  .qs-btn-violet {
+    @apply inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white rounded-2xl whitespace-nowrap shrink-0 cursor-pointer select-none transition-all duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400;
+    background: linear-gradient(135deg, #6D28D9 0%, #2563EB 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.25),
+      0 12px 26px -8px rgba(109, 40, 217, 0.48);
   }
 
-  .dark .ng-btn-secondary {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 2px 6px rgba(0, 0, 0, 0.3);
+  .qs-btn-violet:hover {
+    filter: brightness(1.07);
+    transform: translateY(-1px);
   }
 
-  .ng-btn-secondary:active {
-    transform: scale(0.98);
+  .qs-btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-[#113054] dark:text-[#DCEBFA] bg-[#EFF6FF] dark:bg-[#102546] hover:bg-[#E1EFFD] dark:hover:bg-[#16345F] border border-[#CBE0F5] dark:border-[#244878] rounded-2xl whitespace-nowrap shrink-0 cursor-pointer select-none transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500;
   }
 
-  .ng-btn-glass {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white bg-white/12 hover:bg-white/20 border border-white/20 backdrop-blur-md rounded-xl whitespace-nowrap shrink-0 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50;
-    transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms ease;
-  }
-
-  .ng-btn-glass:active {
-    transform: scale(0.98);
-  }
-
-  .ng-input {
-    @apply w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-[#080E1D] border border-slate-200 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-colors disabled:opacity-60;
+  .qs-input {
+    @apply w-full px-4 py-3 text-sm bg-[#F3F8FF] dark:bg-[#08172E] border border-[#CBE0F5] dark:border-[#1E3D6A] rounded-2xl text-[#081D38] dark:text-[#F5F9FF] placeholder:text-[#5F7C9B] dark:placeholder:text-[#7D9EC2] focus:outline-none focus:ring-2 focus:ring-cyan-500/45 focus:border-[#0891B2] dark:focus:border-cyan-400 transition-colors;
   }
 }
 
@@ -116,55 +123,26 @@
   text-wrap: balance;
 }
 
-/* Smooth circular radial Light <-> Dark theme transition via View Transitions API */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
-::view-transition-old(root) {
-  z-index: 1;
-}
-
-::view-transition-new(root) {
-  z-index: 9999;
-  animation: ng-theme-reveal 540ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-@keyframes ng-theme-reveal {
-  from {
-    clip-path: circle(0px at var(--theme-x) var(--theme-y));
+@keyframes qs-breathe {
+  0%, 100% {
+    transform: scale(0.96);
+    opacity: 0.72;
   }
-  to {
-    clip-path: circle(var(--theme-r) at var(--theme-x) var(--theme-y));
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
   }
 }
 
-::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
-  border-radius: 9999px;
-}
-
-html.dark ::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.42);
+.qs-breathe-ring {
+  animation: qs-breathe 8s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-new(root),
-  ::view-transition-old(root) {
-    animation: none !important;
-  }
-
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

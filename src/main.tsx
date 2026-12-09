@@ -1,19 +1,16 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { registerSW } from 'virtual:pwa-register';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { I18nProvider } from './context/I18nContext';
-import { FirebaseProvider } from './context/FirebaseContext';
 import './index.css';
+
+registerSW({ immediate: true });
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary>
-      <I18nProvider>
-        <FirebaseProvider>
-          <App />
-        </FirebaseProvider>
-      </I18nProvider>
+      <App />
     </ErrorBoundary>
   </React.StrictMode>
 );
