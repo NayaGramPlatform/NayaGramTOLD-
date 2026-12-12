@@ -124,37 +124,38 @@ def compute_corpus_sha256(paths: list[pathlib.Path]) -> str:
   },
   {
     id: 'release-ci',
-    filename: '.github/workflows/build.yml',
+    filename: '.github/workflows/android-release.yml',
     titleBn: '৪. Play Store Signed AAB & APK Release CI (Qalbe Salim v3.4.5 QS)',
     language: 'yaml',
-    code: `name: Build & Release Qalbe Salim v3.4.5 QS (Signed AAB + APK)
+    code: `name: Qalbe Salim Release
 
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
 
 jobs:
-  build_release:
+  release:
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Run Python Privacy & Content Audit
-        run: python3 tools/build_content_engine.py
-      - name: Configure JKS Release Signing (KEYSTORE_BASE64 / KEY_ALIAS / STORE_PASSWORD / KEY_PASSWORD)
-        run: python3 tools/patch_gradle_signing.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Decode & Verify JKS (KEYSTORE_BASE64 / KEY_ALIAS / STORE_PASSWORD_QS)
+        run: |
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\\r\\n ' | base64 --decode > "$RUNNER_TEMP/qalbesalim-release.jks"
+          keytool -list -keystore "$RUNNER_TEMP/qalbesalim-release.jks" -storetype JKS -alias "$KEY_ALIAS" -storepass "$STORE_PASSWORD_QS"
       - name: Build Signed Play Store AAB & Universal APK
         run: |
-          flutter build appbundle --release --build-name="3.4.5 QS" --build-number=4
-          flutter build apk --release --build-name="3.4.5 QS" --build-number=4
-      - name: Publish GitHub Release (Qalbe Salim v3.4.5 QS)
-        uses: softprops/action-gh-release@v2
-        with:
-          name: "Qalbe Salim v3.4.5 QS"
-          files: |
-            dist/QalbeSalim-v3.4.5-QS-Release.aab
-            dist/QalbeSalim-v3.4.5-QS-Release.apk`,
+          flutter build appbundle --release --build-name="3.4.5" --build-number=6
+          flutter build apk --release --build-name="3.4.5" --build-number=6
+      - name: Cleanup Keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/qalbesalim-release.jks"`,
   },
 ];

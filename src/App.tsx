@@ -3,10 +3,13 @@ import {
   BookHeart,
   BookOpen,
   Code2,
+  HeartHandshake,
   Home,
   Moon,
   MoonStar,
   Sun,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import {
   DiaryEntry,
@@ -27,10 +30,12 @@ import { DiaryDuaView } from './qalbe/components/DiaryDuaView';
 import { TaqwaShieldModal } from './qalbe/components/TaqwaShieldModal';
 import { QiblaCompassModal } from './qalbe/components/QiblaCompassModal';
 import { AppLockScreen } from './qalbe/components/AppLockScreen';
+import { FamilySunnahView } from './qalbe/components/FamilySunnahView';
 import { FlutterCodeModal } from './qalbe/components/FlutterCodeModal';
 import { OfflineIndicator, PWAInstallButton } from './qalbe/components/PWAInstallButton';
+import { isSoundEnabled, playClickSound, setSoundEnabled } from './qalbe/engine/soundEngine';
 
-type MainTab = 'home' | 'library' | 'namaz' | 'diary';
+type MainTab = 'home' | 'library' | 'family' | 'namaz' | 'diary';
 
 const THEME_STORAGE_KEY = 'qalbe_salim_theme_v1';
 
@@ -42,6 +47,7 @@ export default function App() {
   const [qiblaOpen, setQiblaOpen] = useState(false);
   const [flutterModalOpen, setFlutterModalOpen] = useState(false);
   const [locked, setLocked] = useState<boolean>(() => Boolean(loadVaultState().pinHash));
+  const [soundOn, setSoundOn] = useState<boolean>(() => isSoundEnabled());
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
       return localStorage.getItem(THEME_STORAGE_KEY) === 'dark';
@@ -110,6 +116,7 @@ export default function App() {
   }, [vault.reminders]);
 
   const handleToggleNamaz = useCallback((key: NamazKey) => {
+    playClickSound('toggle');
     const today = getTodayKey();
     setVault((prev) => {
       const current = prev.namazByDate[today] || emptyNamazLog();
@@ -132,6 +139,7 @@ export default function App() {
       const dayMap = prev.zikrDoneByDate[today] || {};
       const current = dayMap[zikrId] || 0;
       const next = current >= target ? 0 : current + 1;
+      playClickSound(next === target ? 'complete' : 'tasbih');
       return {
         ...prev,
         zikrDoneByDate: {
@@ -197,28 +205,35 @@ export default function App() {
   const navItems: {
     id: MainTab;
     labelBn: string;
+    mobileLabelBn: string;
     icon: React.ComponentType<{ className?: string }>;
   }[] = [
-    { id: 'home', labelBn: 'হোম', icon: Home },
-    { id: 'library', labelBn: 'কোরআন ও ৯৯ নাম', icon: BookOpen },
-    { id: 'namaz', labelBn: 'নামাজ ও তাসবিহ', icon: MoonStar },
-    { id: 'diary', labelBn: 'ডায়েরি ও দোয়া', icon: BookHeart },
+    { id: 'home', labelBn: 'হোম', mobileLabelBn: 'হোম', icon: Home },
+    { id: 'library', labelBn: 'কোরআন ও নাম', mobileLabelBn: 'কোরআন', icon: BookOpen },
+    { id: 'family', labelBn: 'পরিবার ও সুন্নাহ', mobileLabelBn: 'পরিবার', icon: HeartHandshake },
+    { id: 'namaz', labelBn: 'নামাজ ও তাসবিহ', mobileLabelBn: 'নামাজ', icon: MoonStar },
+    { id: 'diary', labelBn: 'ডায়েরি ও দোয়া', mobileLabelBn: 'ডায়েরি', icon: BookHeart },
   ];
+
+  const handleSelectTab = (tab: MainTab) => {
+    playClickSound('click');
+    setActiveTab(tab);
+  };
 
   return (
     <div className="min-h-screen bg-[#EEF5FD] text-[#081D38] transition-colors duration-200 dark:bg-[#040D1E] dark:text-[#F5F9FF]">
-      {/* Top Bar Contract: Brand — 4 Single-line Nav Links — Action */}
+      {/* Top Bar Contract: Brand — 5 Single-line Nav Links — Action */}
       <header className="sticky top-0 z-30 border-b border-[#CEE1F6] bg-white/92 backdrop-blur-md dark:border-[#1B3763] dark:bg-[#07152C]/92">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-6 px-4 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <button
             type="button"
-            onClick={() => setActiveTab('home')}
+            onClick={() => handleSelectTab('home')}
             className="flex shrink-0 cursor-pointer items-center gap-2.5 whitespace-nowrap text-left"
           >
             <img
               src="/pwa-512x512.png"
               alt="Qalbe Salim Logo"
-              className="h-9 w-9 rounded-full bg-white object-contain p-0.5 ring-1 ring-cyan-400/50"
+              className="h-9 w-9 rounded-full object-cover ring-1 ring-cyan-400/50"
             />
             <span className="flex items-baseline gap-1.5">
               <span className="font-display text-base font-extrabold tracking-tight text-[#06214E] dark:text-white">
@@ -230,14 +245,14 @@ export default function App() {
             </span>
           </button>
 
-          <nav className="hidden items-center gap-6 md:flex" aria-label="মূল নেভিগেশন">
+          <nav className="hidden items-center gap-5 md:flex" aria-label="মূল নেভিগেশন">
             {navItems.map((item) => {
               const active = activeTab === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => handleSelectTab(item.id)}
                   className={`cursor-pointer whitespace-nowrap shrink-0 border-b-2 py-1 text-sm font-bold transition-colors ${
                     active
                       ? 'border-[#0891B2] text-[#1D4ED8] dark:border-cyan-400 dark:text-cyan-300'
@@ -254,7 +269,24 @@ export default function App() {
             <PWAInstallButton />
             <button
               type="button"
-              onClick={() => setIsDark((d) => !d)}
+              onClick={() => {
+                const next = !soundOn;
+                setSoundOn(next);
+                setSoundEnabled(next);
+                if (next) playClickSound('toggle');
+              }}
+              className="flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-2xl border border-[#CBE0F5] bg-[#F3F8FF] text-[#0891B2] transition-colors hover:bg-[#E5F1FE] dark:border-[#1E3D6A] dark:bg-[#0D213D] dark:text-cyan-300 dark:hover:bg-[#143056]"
+              aria-label={soundOn ? 'ক্লিক সাউন্ড বন্ধ করুন' : 'ক্লিক সাউন্ড চালু করুন'}
+              title={soundOn ? 'ক্লিক সাউন্ড চালু আছে' : 'ক্লিক সাউন্ড বন্ধ আছে'}
+            >
+              {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playClickSound('toggle');
+                setIsDark((d) => !d);
+              }}
               className="flex min-h-[40px] min-w-[40px] cursor-pointer items-center justify-center rounded-2xl border border-[#CBE0F5] bg-[#F3F8FF] text-[#1D4ED8] transition-colors hover:bg-[#E5F1FE] dark:border-[#1E3D6A] dark:bg-[#0D213D] dark:text-cyan-300 dark:hover:bg-[#143056]"
               aria-label={isDark ? 'লাইট মোড চালু করুন' : 'ডার্ক মোড চালু করুন'}
             >
@@ -269,33 +301,50 @@ export default function App() {
         {activeTab === 'home' && (
           <HomeView
             vault={vault}
-            onOpenTaqwaShield={() => setTaqwaOpen(true)}
-            onOpenQibla={() => setQiblaOpen(true)}
+            onOpenTaqwaShield={() => {
+              playClickSound('click');
+              setTaqwaOpen(true);
+            }}
+            onOpenQibla={() => {
+              playClickSound('click');
+              setQiblaOpen(true);
+            }}
             onToggleNamaz={handleToggleNamaz}
             onNightlyCheckIn={handleNightlyCheckIn}
             onResetStreak={handleResetStreak}
-            onNavigateTab={setActiveTab}
+            onNavigateTab={handleSelectTab}
           />
         )}
 
         {activeTab === 'library' && <LibraryView />}
+
+        {activeTab === 'family' && <FamilySunnahView />}
 
         {activeTab === 'namaz' && (
           <NamazZikrView
             vault={vault}
             onToggleNamaz={handleToggleNamaz}
             onIncrementZikr={handleIncrementZikr}
-            onTasbihTap={() =>
-              setVault((prev) => ({ ...prev, tasbihCount: prev.tasbihCount + 1 }))
-            }
-            onTasbihReset={() => setVault((prev) => ({ ...prev, tasbihCount: 0 }))}
-            onTasbihPresetChange={(idx) =>
-              setVault((prev) => ({ ...prev, tasbihPresetIndex: idx, tasbihCount: 0 }))
-            }
-            onUpdateReminders={(enabled, times) =>
-              setVault((prev) => ({ ...prev, reminders: { enabled, times } }))
-            }
-            onOpenQibla={() => setQiblaOpen(true)}
+            onTasbihTap={() => {
+              playClickSound('tasbih');
+              setVault((prev) => ({ ...prev, tasbihCount: prev.tasbihCount + 1 }));
+            }}
+            onTasbihReset={() => {
+              playClickSound('click');
+              setVault((prev) => ({ ...prev, tasbihCount: 0 }));
+            }}
+            onTasbihPresetChange={(idx) => {
+              playClickSound('click');
+              setVault((prev) => ({ ...prev, tasbihPresetIndex: idx, tasbihCount: 0 }));
+            }}
+            onUpdateReminders={(enabled, times) => {
+              playClickSound('toggle');
+              setVault((prev) => ({ ...prev, reminders: { enabled, times } }));
+            }}
+            onOpenQibla={() => {
+              playClickSound('click');
+              setQiblaOpen(true);
+            }}
           />
         )}
 
@@ -345,7 +394,7 @@ export default function App() {
         className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#CEE1F6] bg-white/95 backdrop-blur-md pb-safe dark:border-[#1B3763] dark:bg-[#07152C]/95 md:hidden"
         aria-label="মোবাইল নেভিগেশন"
       >
-        <div className="grid h-16 grid-cols-4 items-center">
+        <div className="grid h-16 grid-cols-5 items-center">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -353,7 +402,7 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => handleSelectTab(item.id)}
                 className={`flex min-h-[48px] flex-col items-center justify-center gap-1 transition-colors ${
                   active
                     ? 'text-[#1D4ED8] dark:text-cyan-300'
@@ -361,7 +410,9 @@ export default function App() {
                 }`}
               >
                 <Icon className="h-5 w-5" />
-                <span className="text-[11px] font-bold tracking-tight">{item.labelBn}</span>
+                <span className="text-[10px] font-bold tracking-tight whitespace-nowrap">
+                  {item.mobileLabelBn}
+                </span>
               </button>
             );
           })}

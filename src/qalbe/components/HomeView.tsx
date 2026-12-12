@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   Award,
-  BookHeart,
   BookOpen,
   Check,
   ChevronRight,
@@ -9,6 +8,7 @@ import {
   Compass,
   Copy,
   Flame,
+  HeartHandshake,
   Moon,
   MoonStar,
   RotateCcw,
@@ -19,6 +19,8 @@ import {
   Sunset,
 } from 'lucide-react';
 import { CORE_AYAT, QURAN_AYATS, QURAN_MIRACLES } from '../data/quranLibrary';
+import { computeHijriDateBn } from '../engine/qalbeJsEngine';
+import { playClickSound } from '../engine/soundEngine';
 import {
   emptyNamazLog,
   getTodayKey,
@@ -69,7 +71,7 @@ interface HomeViewProps {
   onToggleNamaz: (key: NamazKey) => void;
   onNightlyCheckIn: (status: 'won' | 'trying') => void;
   onResetStreak: () => void;
-  onNavigateTab: (tab: 'home' | 'library' | 'namaz' | 'diary') => void;
+  onNavigateTab: (tab: 'home' | 'library' | 'family' | 'namaz' | 'diary') => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -127,6 +129,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const handleCopy = (id: string, text: string) => {
     triggerHaptic(20);
+    playClickSound('click');
     try {
       void navigator.clipboard.writeText(text);
     } catch {
@@ -149,7 +152,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               পরবর্তী ওয়াক্ত: {nextPrayer.labelBn} ({toBnDigits(nextPrayer.timeStr)})
             </p>
             <p className="text-xs text-sky-100/85">
-              ১০০% অফলাইন · প্রশান্ত হৃদয়ের দৈনিক আমল
+              {computeHijriDateBn(nowDate)} · ১০০% অফলাইন
             </p>
           </div>
         </div>
@@ -194,11 +197,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
           <div className="relative z-10 flex flex-col justify-between gap-6 lg:h-full">
             <div>
               <div className="flex items-center gap-3.5">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white p-1 shadow-lg shadow-blue-950/35 ring-2 ring-cyan-300/60">
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white shadow-lg shadow-blue-950/35 ring-2 ring-cyan-300/60">
                   <img
                     src="/pwa-512x512.png"
                     alt="Qalbe Salim"
-                    className="h-full w-full rounded-full object-contain"
+                    className="h-full w-full rounded-full object-cover"
                   />
                 </div>
                 <div>
@@ -447,19 +450,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
           type="button"
           onClick={() => {
             triggerHaptic(20);
-            onNavigateTab('diary');
+            onNavigateTab('family');
           }}
           className="qs-surface group flex min-h-[86px] cursor-pointer items-center gap-3.5 p-4 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-violet-400/70 active:scale-[0.985]"
         >
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 to-blue-600 text-white shadow-lg shadow-violet-600/25">
-            <BookHeart className="h-5 w-5" />
+            <HeartHandshake className="h-5 w-5" />
           </div>
           <div className="min-w-0">
             <span className="block truncate text-sm font-extrabold text-[#081D38] dark:text-white">
-              গোপন ডায়েরি ও লক
+              নাম, সন্তান ও দাম্পত্য
             </span>
             <span className="mt-0.5 block truncate text-xs text-[#4D6988] dark:text-[#9AB5D2]">
-              PIN লক ও দোয়ার বই
+              কোরআন, হাদিস ও বিজ্ঞান
             </span>
           </div>
         </button>

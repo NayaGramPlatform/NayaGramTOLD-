@@ -4,6 +4,7 @@ import { QURAN_AYATS, QURAN_MIRACLES, QuranAyat } from '../data/quranLibrary';
 import { SAHIH_HADITHS } from '../data/hadithDuaLibrary';
 import { ASMAUL_HUSNA } from '../data/asmaulHusna';
 import { toBnDigits, triggerHaptic } from '../storage/localVault';
+import { playClickSound } from '../engine/soundEngine';
 
 type SectionTab = 'ayats' | 'hadiths' | 'miracles' | 'names';
 type AyatCategory = 'all' | QuranAyat['category'];
@@ -25,6 +26,7 @@ export const LibraryView: React.FC = () => {
 
   const handleCopy = (key: string, text: string) => {
     triggerHaptic(18);
+    playClickSound('click');
     try {
       void navigator.clipboard.writeText(text);
     } catch {
@@ -94,7 +96,10 @@ export const LibraryView: React.FC = () => {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setSection(tab.id)}
+              onClick={() => {
+                playClickSound('click');
+                setSection(tab.id);
+              }}
               className={`min-h-[40px] cursor-pointer rounded-xl px-3.5 py-2 text-xs font-bold whitespace-nowrap transition-all sm:text-sm ${
                 section === tab.id
                   ? 'bg-gradient-to-r from-emerald-600 to-cyan-600 text-white shadow-sm'
@@ -132,7 +137,10 @@ export const LibraryView: React.FC = () => {
                 <button
                   key={cat}
                   type="button"
-                  onClick={() => setCategory(cat)}
+                  onClick={() => {
+                    playClickSound('click');
+                    setCategory(cat);
+                  }}
                   className={`min-h-[38px] cursor-pointer rounded-xl px-3.5 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
                     category === cat
                       ? 'bg-[#1D4ED8] text-white shadow-sm'

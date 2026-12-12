@@ -24,6 +24,64 @@ export const QALBE_META = {
   license: 'GNU GPL-3.0',
 } as const;
 
+const HIJRI_MONTHS_BN = [
+  'মুহাররম',
+  'সফর',
+  'রবিউল আউয়াল',
+  'রবিউস সানি',
+  'জুমাদাল উলা',
+  'জুমাদাস সানি',
+  'রজব',
+  'শাবান',
+  'রমজান',
+  'শাওয়াল',
+  'জিলকদ',
+  'জিলহজ',
+];
+
+const BN_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+
+function toBnNum(val: number): string {
+  return String(val).replace(/\d/g, (d) => BN_DIGITS[Number(d)]);
+}
+
+/**
+ * 100% Offline Islamic (Hijri) Calendar Date in Bengali.
+ */
+export function computeHijriDateBn(date = new Date()): string {
+  let day = date.getDate();
+  let month = date.getMonth() + 1;
+  let year = date.getFullYear();
+  if (month < 3) {
+    year -= 1;
+    month += 12;
+  }
+  const a = Math.floor(year / 100);
+  const b = 2 - a + Math.floor(a / 4);
+  const jd =
+    Math.floor(365.25 * (year + 4716)) +
+    Math.floor(30.6001 * (month + 1)) +
+    day +
+    b -
+    1524;
+  let l = jd - 1948440 + 10632;
+  const n = Math.floor((l - 1) / 10631);
+  l = l - 10631 * n + 354;
+  const j =
+    Math.floor((10985 - l) / 5316) * Math.floor((50 * l) / 17719) +
+    Math.floor(l / 5670) * Math.floor((43 * l) / 15238);
+  l =
+    l -
+    Math.floor((30 - j) / 15) * Math.floor((17719 * j) / 50) -
+    Math.floor(j / 16) * Math.floor((15238 * j) / 43) +
+    29;
+  const hMonth = Math.floor((24 * l) / 709);
+  const hDay = l - Math.floor((709 * hMonth) / 24);
+  const hYear = 30 * n + j - 30;
+  const mName = HIJRI_MONTHS_BN[Math.max(0, Math.min(11, hMonth - 1))];
+  return `${toBnNum(hDay)} ${mName} ${toBnNum(hYear)} হিজরি`;
+}
+
 export interface ComputedPrayerSchedule {
   fajr: string;
   dhuhr: string;
