@@ -396,10 +396,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <Compass className="h-6 w-6" />
           </div>
           <div className="min-w-0">
-            <span className="block truncate text-sm font-extrabold text-[#081D38] dark:text-white">
+            <span className="block text-sm font-extrabold leading-snug text-[#081D38] dark:text-white">
               কিবলা কম্পাস
             </span>
-            <span className="mt-0.5 block truncate text-xs text-[#4D6988] dark:text-[#9AB5D2]">
+            <span className="mt-0.5 block text-xs leading-snug text-[#4D6988] dark:text-[#9AB5D2]">
               কাবা শরীফের সঠিক দিক
             </span>
           </div>
@@ -417,10 +417,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <Sparkles className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <span className="block truncate text-sm font-extrabold text-[#081D38] dark:text-white">
+            <span className="block text-sm font-extrabold leading-snug text-[#081D38] dark:text-white">
               ৯৯ নাম ও আয়াত
             </span>
-            <span className="mt-0.5 block truncate text-xs text-[#4D6988] dark:text-[#9AB5D2]">
+            <span className="mt-0.5 block text-xs leading-snug text-[#4D6988] dark:text-[#9AB5D2]">
               আসমাউল হুসনা ও মুজিযা
             </span>
           </div>
@@ -438,10 +438,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <MoonStar className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <span className="block truncate text-sm font-extrabold text-[#081D38] dark:text-white">
+            <span className="block text-sm font-extrabold leading-snug text-[#081D38] dark:text-white">
               তাসবিহ ও জিকির
             </span>
-            <span className="mt-0.5 block truncate text-xs text-[#4D6988] dark:text-[#9AB5D2]">
+            <span className="mt-0.5 block text-xs leading-snug text-[#4D6988] dark:text-[#9AB5D2]">
               সকাল-সন্ধ্যার আমল
             </span>
           </div>
@@ -459,10 +459,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
             <HeartHandshake className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <span className="block truncate text-sm font-extrabold text-[#081D38] dark:text-white">
+            <span className="block text-sm font-extrabold leading-snug text-[#081D38] dark:text-white">
               নাম, সন্তান ও দাম্পত্য
             </span>
-            <span className="mt-0.5 block truncate text-xs text-[#4D6988] dark:text-[#9AB5D2]">
+            <span className="mt-0.5 block text-xs leading-snug text-[#4D6988] dark:text-[#9AB5D2]">
               কোরআন, হাদিস ও বিজ্ঞান
             </span>
           </div>

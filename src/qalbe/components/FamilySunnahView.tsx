@@ -52,8 +52,8 @@ export const FamilySunnahView: React.FC = () => {
     const isCopied = copiedKey === key;
     return (
       <article key={item.id} className="qs-surface p-6">
-        <div className="flex items-center justify-between gap-3 text-xs font-bold text-[#0891B2] dark:text-cyan-300">
-          <span className="truncate">
+        <div className="flex items-start justify-between gap-3 text-xs font-bold text-[#0891B2] dark:text-cyan-300">
+          <span className="leading-snug">
             {accentLabel} {toBnDigits(idx + 1)} · {item.reference}
           </span>
           <button
