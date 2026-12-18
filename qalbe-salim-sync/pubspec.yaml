@@ -1,7 +1,7 @@
 name: qalbe_salim
 description: "Qalbe Salim - ক্বালবে সালীম | প্রশান্ত হৃদয়ের সঙ্গী (100% Offline, Privacy-First Flagship Islamic App)"
 publish_to: 'none'
-version: 3.4.28+29
+version: 3.4.29+30
 
 environment:
   sdk: '>=3.4.0 <4.0.0'

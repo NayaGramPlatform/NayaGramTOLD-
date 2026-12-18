@@ -10,10 +10,10 @@ export const FLUTTER_STARTER_FILES: FlutterCodeFile[] = [
   {
     id: 'js-engine',
     filename: 'src/qalbe/engine/qalbeJsEngine.ts',
-    titleBn: '১. JavaScript / TypeScript Offline Engine (v3.4.28 QS · Prayer Math · Web Audio · Backup)',
+    titleBn: '১. JavaScript / TypeScript Offline Engine (v3.4.29 QS · Prayer Math · Web Audio · Backup)',
     language: 'typescript',
     code: `/**
- * Qalbe Salim v3.4.28 QS (Code 29) — Pure JavaScript / TypeScript Offline Core Engine
+ * Qalbe Salim v3.4.29 QS (Code 30) — Pure JavaScript / TypeScript Offline Core Engine
  * Package: org.nayagram.qalbesalim (100% Offline, Zero Servers)
  */
 export function computeAstronomicalPrayers(lat: number, lon: number, tz = 6) {
@@ -56,7 +56,7 @@ import android.os.Vibrator;
 import android.view.WindowManager;
 
 /**
- * Qalbe Salim v3.4.28 QS (Code 29) Native Android Java Engine
+ * Qalbe Salim v3.4.29 QS (Code 30) Native Android Java Engine
  * 100% Offline: Zero INTERNET permission, Zero Telemetry.
  */
 public final class QalbeNativeEngine {
@@ -100,7 +100,7 @@ public final class QalbeNativeEngine {
     language: 'python',
     code: `#!/usr/bin/env python3
 """
-Qalbe Salim v3.4.28 QS (Code 29) — Python Offline Content Engine & Privacy Auditor
+Qalbe Salim v3.4.29 QS (Code 30) — Python Offline Content Engine & Privacy Auditor
 Verifies zero INTERNET permission, audits 41 Ayats / 24 Hadiths /
 8 Miracles / 99 Asmaul Husna / 8 Duas / 6 Zikrs, and emits SHA-256 digest.
 """
@@ -125,7 +125,7 @@ def compute_corpus_sha256(paths: list[pathlib.Path]) -> str:
   {
     id: 'release-ci',
     filename: '.github/workflows/android-release.yml',
-    titleBn: '৪. Play Store Signed AAB & APK Release CI (Qalbe Salim v3.4.28 QS · Build 29)',
+    titleBn: '৪. Play Store Signed AAB & APK Release CI (Qalbe Salim v3.4.29 QS · Build 30)',
     language: 'yaml',
     code: `name: Qalbe Salim Release
 
@@ -152,8 +152,8 @@ jobs:
           keytool -list -keystore "$RUNNER_TEMP/qalbesalim-release.jks" -storetype JKS -alias "$KEY_ALIAS" -storepass "$STORE_PASSWORD_QS"
       - name: Build Signed Play Store AAB & Universal APK
         run: |
-          flutter build appbundle --release --build-name="3.4.28" --build-number=29
-          flutter build apk --release --build-name="3.4.28" --build-number=29
+          flutter build appbundle --release --build-name="3.4.29" --build-number=30
+          flutter build apk --release --build-name="3.4.29" --build-number=30
       - name: Cleanup Keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/qalbesalim-release.jks"`,

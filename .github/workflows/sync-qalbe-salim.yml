@@ -43,6 +43,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "NayaGramPlatform/QalbeSalim (QSMaster) is already up to date."
           else
-            git commit -m "Release v3.4.28 QS (b29): Fix Surah Makki/Madani & text clipping, add 5 official QS World characters"
+            git commit -m "Release v3.4.29 QS (b30): Integrate full playable QS WORLD Gaming Universe (7 worlds & 5 characters) into QalbeSalim"
             git push origin QSMaster
           fi

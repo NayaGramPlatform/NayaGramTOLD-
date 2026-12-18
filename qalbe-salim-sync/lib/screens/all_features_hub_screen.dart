@@ -20,6 +20,7 @@ import 'namaz_zikr_screen.dart';
 import 'noorani_qaida_screen.dart';
 import 'qibla_compass_screen.dart';
 import 'qs_world_characters_screen.dart';
+import 'qs_world_hub_screen.dart';
 import 'quran_audio_player_screen.dart';
 import 'qurbani_fitrah_screen.dart';
 import 'ramadan_calendar_screen.dart';
@@ -251,11 +252,21 @@ class _AllFeaturesHubScreenState extends State<AllFeaturesHubScreen> {
     ),
     _HubFeature(
       category: 'knowledge',
+      titleBn: 'QS ওয়ার্ল্ড গেমিং (৭ ওয়ার্ল্ড)',
+      titleEn: 'QS WORLD Gaming (7 Worlds)',
+      subBn: 'অ্যাডভেঞ্চার, রেসিং, পাজল, ক্রিয়েটিভ, মহাকাশ ও ওয়ার্ড গেম',
+      subEn: 'Play Adventure, Racing, Puzzle, Cosmos & Word Together',
+      icon: Icons.sports_esports_rounded,
+      color: QalbePalette.violet,
+      builder: () => const QSWorldHubScreen(),
+    ),
+    _HubFeature(
+      category: 'knowledge',
       titleBn: 'QS ওয়ার্ল্ড · ৫ মূল চরিত্র',
       titleEn: 'QS World · 5 Characters',
       subBn: 'রায়ান, জায়েন, আইরা, মীরা ও সামিয়ার অফিসিয়াল প্রোফাইল',
       subEn: 'Official 3D portraits & abilities of Rayan, Zayn, Aira, Mira & Samia',
-      icon: Icons.sports_esports_rounded,
+      icon: Icons.groups_rounded,
       color: QalbePalette.royalBlue,
       builder: () => const QSWorldCharactersScreen(),
     ),
