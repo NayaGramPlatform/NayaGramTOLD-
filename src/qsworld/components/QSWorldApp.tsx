@@ -45,9 +45,11 @@ import {
 import {
   DEFAULT_CREATIVE_PROPS,
   defaultSaveState,
+  getDefaultCustomizationForCharacter,
   getLevelFromPoints,
   loadGameSave,
   persistGameSave,
+  QS_CHARACTERS,
   QS_UPGRADES,
   QS_WORLDS,
   toBnNumber,
@@ -57,6 +59,7 @@ import {
   MULTIPLAYER_ARCHITECTURE_SPECS,
   MULTIPLAYER_SECURITY_CHECKLIST,
 } from '../data/multiplayerArchitecture';
+import { characterVoice, VoicePlaybackState } from '../audio/characterVoice';
 import { gameSynth } from '../audio/soundSynth';
 import { QSViewport, VirtualInputState } from './QSViewport';
 import { HubOverlayTab, QSHubMenus } from './QSHubMenus';
@@ -150,11 +153,20 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const [confirmClearCreative, setConfirmClearCreative] = useState(false);
+  const [voiceState, setVoiceState] = useState<VoicePlaybackState>({
+    speaking: false,
+    characterId: null,
+    subtitle: '',
+    lipLevel: 0,
+  });
 
   const virtualInputRef = useRef<VirtualInputState>({
     moveX: 0,
     moveY: 0,
     jumpQueued: false,
+    crouching: false,
+    sprintHeld: false,
+    waveQueued: false,
     laneDelta: 0,
     placeQueued: false,
     puzzlePickQueued: null,
@@ -165,6 +177,14 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
   const fmt = useCallback((n: number | string) => (isBn ? toBnNumber(n) : String(n)), [isBn]);
 
   const effectivePaused = userPaused || overlay !== 'none' || archModalOpen || projectsOpen;
+
+  useEffect(() => {
+    const unsub = characterVoice.subscribe(setVoiceState);
+    return () => {
+      unsub();
+      characterVoice.stop();
+    };
+  }, []);
 
   useEffect(() => {
     persistGameSave(save);
@@ -304,6 +324,31 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
     [updateSave]
   );
 
+  const handleMeetAlly = useCallback(
+    (allyId: CharacterId) => {
+      updateSave((prev) => {
+        const nextAllies = prev.alliesMet.includes(allyId)
+          ? prev.alliesMet
+          : [...prev.alliesMet, allyId];
+        const nextBeats = new Set(prev.unlockedStoryBeats);
+        nextBeats.add('story_ch1');
+        if (nextAllies.length >= 2) nextBeats.add('story_ch2');
+        if (nextAllies.length >= 3) nextBeats.add('story_ch3');
+
+        if (prev.alliesMet.includes(allyId) && nextBeats.size === prev.unlockedStoryBeats.length) {
+          return prev;
+        }
+        return {
+          ...prev,
+          noorPoints: prev.noorPoints + (prev.alliesMet.includes(allyId) ? 0 : 45),
+          alliesMet: nextAllies,
+          unlockedStoryBeats: Array.from(nextBeats),
+        };
+      });
+    },
+    [updateSave]
+  );
+
   const handleRaceFinish = useCallback(
     (lapTimeSec: number) => {
       updateSave((prev) => ({
@@ -336,9 +381,17 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
     (prop: CreativeProp) => {
       setRedoStack([]);
       setConfirmClearCreative(false);
-      updateSave((prev) =>
-        syncStructuresWithActiveProject(prev, [...prev.creativeStructures.slice(-49), prop])
-      );
+      updateSave((prev) => {
+        const synced = syncStructuresWithActiveProject(prev, [
+          ...prev.creativeStructures.slice(-49),
+          prop,
+        ]);
+        const buildPts = prev.selectedCharacter === 'sami' ? 12 : 10;
+        return {
+          ...synced,
+          noorPoints: synced.noorPoints + buildPts,
+        };
+      });
     },
     [updateSave]
   );
@@ -636,6 +689,7 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
           onAdventureVictory={handleAdventureVictory}
           onInspectCosmos={handleInspectCosmos}
           onMeetNpc={handleMeetNpc}
+          onMeetAlly={handleMeetAlly}
           onRaceFinish={handleRaceFinish}
           onPlaceCreativeProp={handlePlaceCreativeProp}
         />
@@ -747,14 +801,24 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
           </button>
         </div>
 
-        {/* Context Prompt Banner */}
-        {(stats.promptBn || stats.promptEn) && !stats.trapped && !stats.victory && !userPaused && (
-          <div className="pointer-events-none absolute inset-x-4 bottom-28 z-20 flex justify-center sm:bottom-24">
-            <div className="max-w-xl rounded-xl border border-cyan-400/40 bg-[#071934]/95 px-4 py-2.5 text-center text-xs font-semibold leading-relaxed text-cyan-50 shadow-xl sm:text-sm">
-              {isBn ? stats.promptBn : stats.promptEn}
+        {/* Voice Dialogue Subtitle + Context Prompt Banner */}
+        {(voiceState.speaking || stats.promptBn || stats.promptEn) &&
+          !stats.trapped &&
+          !stats.victory &&
+          !userPaused && (
+            <div className="pointer-events-none absolute inset-x-4 bottom-28 z-20 flex flex-col items-center gap-1.5 sm:bottom-24">
+              {voiceState.speaking && voiceState.subtitle && (
+                <div className="max-w-xl rounded-xl border border-emerald-400/55 bg-[#062238]/96 px-4 py-2 text-center text-xs font-bold leading-relaxed text-emerald-100 shadow-xl">
+                  {voiceState.subtitle}
+                </div>
+              )}
+              {(stats.promptBn || stats.promptEn) && (
+                <div className="max-w-xl rounded-xl border border-cyan-400/40 bg-[#071934]/95 px-4 py-2.5 text-center text-xs font-semibold leading-relaxed text-cyan-50 shadow-xl sm:text-sm">
+                  {isBn ? stats.promptBn : stats.promptEn}
+                </div>
+              )}
             </div>
-          </div>
-        )}
+          )}
 
         {/* Education Cosmos Selector + Optional Reflective Card (Zero Gamified Points) */}
         {mode === 'education' && (
@@ -1254,16 +1318,44 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
                         <ArrowRight className="h-4 w-4" />
                       </button>
                       {mode === 'openworld' && (
-                        <button
-                          type="button"
-                          onPointerDown={() => {
-                            gameSynth.unlock();
-                            virtualInputRef.current.jumpQueued = true;
-                          }}
-                          className="flex h-10 cursor-pointer items-center gap-1 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white"
-                        >
-                          {isBn ? 'লাফ' : 'Jump'}
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onPointerDown={() => {
+                              gameSynth.unlock();
+                              virtualInputRef.current.jumpQueued = true;
+                            }}
+                            className="flex h-10 cursor-pointer items-center gap-1 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white"
+                          >
+                            {isBn ? 'লাফ' : 'Jump'}
+                          </button>
+                          <button
+                            type="button"
+                            onPointerDown={() => {
+                              gameSynth.unlock();
+                              virtualInputRef.current.crouching = true;
+                            }}
+                            onPointerUp={() => {
+                              virtualInputRef.current.crouching = false;
+                            }}
+                            onPointerLeave={() => {
+                              virtualInputRef.current.crouching = false;
+                            }}
+                            className="flex h-10 cursor-pointer items-center gap-1 rounded-xl bg-[#0D2852] px-2.5 text-xs font-bold text-cyan-200 hover:bg-blue-600"
+                          >
+                            {isBn ? 'নিচু' : 'Crouch'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              gameSynth.unlock();
+                              virtualInputRef.current.waveQueued = true;
+                            }}
+                            className="flex h-10 cursor-pointer items-center gap-1 rounded-xl bg-[#6D28D9] px-2.5 text-xs font-bold text-white hover:bg-violet-500"
+                          >
+                            {isBn ? 'সালাম/হাত নাড়ুন' : 'Wave'}
+                          </button>
+                        </>
                       )}
                     </div>
                   )}
@@ -1483,7 +1575,14 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
           onSelectMode={handleSelectMode}
           onSelectCharacter={(charId: CharacterId) => {
             gameSynth.play('ui');
-            updateSave((prev) => ({ ...prev, selectedCharacter: charId }));
+            const prof = QS_CHARACTERS.find((c) => c.id === charId) ?? QS_CHARACTERS[0];
+            updateSave((prev) => ({
+              ...prev,
+              selectedCharacter: charId,
+              selectedOutfit: prof.defaultOutfit,
+              selectedAccessory: prof.defaultAccessory,
+              customization: getDefaultCustomizationForCharacter(charId),
+            }));
           }}
           onSelectOutfit={(outfitId: OutfitThemeId) => {
             gameSynth.play('ui');

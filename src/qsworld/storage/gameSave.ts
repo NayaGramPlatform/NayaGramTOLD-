@@ -2,7 +2,9 @@ import {
   AccessoryId,
   AchievementDef,
   AdventureSavedRun,
+  BackpackStyleId,
   CameraMode,
+  CharacterCustomization,
   CharacterId,
   CharacterProfile,
   CreativeProject,
@@ -11,94 +13,225 @@ import {
   GameModeId,
   GameWorldDef,
   GraphicsQuality,
+  HairStyleId,
   LocaleLang,
   OutfitPalette,
+  OutfitStyleId,
   OutfitThemeId,
   PlayerSaveState,
   QuestDef,
+  ShoeStyleId,
   UpgradeItem,
 } from '../types';
 
-const SAVE_KEY = 'qsworld_universe_save_v3';
+const SAVE_KEY = 'qsworld_universe_save_v4';
+const LEGACY_V3_KEY = 'qsworld_universe_save_v3';
 const LEGACY_V2_KEY = 'qsworld_universe_save_v2';
 const LEGACY_V1_KEY = 'qsworld_universe_save_v1';
 
 export const QS_CHARACTERS: CharacterProfile[] = [
   {
-    id: 'tariq',
-    nameBn: 'তারিক (আলোর পথিক)',
-    nameEn: 'Tariq (Seeker of Light)',
-    roleBn: 'অভিযাত্রী ও প্রহরী',
-    roleEn: 'Pathfinder & Guardian',
+    id: 'rayan',
+    codeName: 'CHARACTER 01',
+    nameBn: 'রায়ান (প্রধান অভিযাত্রী)',
+    nameEn: 'Rayan (Main Adventurer)',
+    roleBn: 'অভিযাত্রী, নেভিগেটর ও পর্বতারোহী',
+    roleEn: 'Main Male Adventurer & Climber',
+    personalityBn: 'কৌতূহলী, বুদ্ধিমান, সাহসী, বন্ধুত্বপূর্ণ এবং দায়িত্বশীল।',
+    personalityEn: 'Curious, intelligent, brave, friendly, and deeply responsible.',
     backstoryBn:
-      'নূর ভ্যালির তরুণ পথপ্রদর্শক, যিনি ধৈর্য ও সততার সাথে জ্ঞানের হারানো নিদর্শন খুঁজে ফেরেন।',
+      'নীল ও সায়ান অভিযাত্রী জ্যাকেট এবং আরোহণ-সরঞ্জামসহ রায়ান নূর ভ্যালির দুর্গম সেতু ও প্রাচীন শৃঙ্গ অতিক্রমে দলকে নেতৃত্ব দেন।',
     backstoryEn:
-      'A steadfast young explorer of Noor Valley charting forgotten sanctuaries with resolve.',
-    abilityBn: '+১ অতিরিক্ত এনার্জি শিল্ড (হৃদয়)',
-    abilityEn: '+1 Extra Shield Heart in Action Modes',
-    speedBonus: 1.0,
-    magnetBonus: 1.0,
-    shieldCharges: 1,
-    headgear: 'kufi',
-  },
-  {
-    id: 'noor',
-    nameBn: 'নূর (স্কাই নেভিগেটর)',
-    nameEn: 'Noor (Sky Navigator)',
-    roleBn: 'গতিবিদ ও অন্বেষক',
-    roleEn: 'Hover Racer & Scout',
-    backstoryBn:
-      'বাতাস ও নক্ষত্রের গতিপথ পড়া নূরের সহজাত প্রতিভা—বোরাক স্পিডওয়ের অন্যতম সেরা চালক।',
-    backstoryEn:
-      'Guided by wind currents and celestial bearings, Noor excels across high-speed skyways.',
-    abilityBn: '+১২% চলাচল ও রেসিং গতি',
-    abilityEn: '+12% Movement & Racing Speed',
-    speedBonus: 1.12,
+      'Equipped with a modern adventure jacket, trail boots, and climbing pack, Rayan leads the squad through uncharted bridges and rugged trails.',
+    abilityBn: '+১ অতিরিক্ত এনার্জি শিল্ড ও আরোহণ দক্ষতা',
+    abilityEn: '+1 Extra Shield Heart & Precision Climbing',
+    defaultOutfit: 'sapphire',
+    defaultHairStyle: 'swept',
+    defaultOutfitStyle: 'adventurer',
+    defaultShoeStyle: 'trail_boots',
+    defaultBackpack: 'explorer_pack',
+    defaultAccessory: 'climbing_hook',
+    skinToneHex: '#E0AC8B',
+    hairColorHex: '#1F2430',
+    eyeColorHex: '#1B3A5C',
+    speedBonus: 1.03,
     magnetBonus: 1.05,
-    shieldCharges: 0,
-    headgear: 'hijab',
+    shieldCharges: 1,
+    boostBonusSec: 0.2,
+    puzzleBonusSec: 0,
+    headgear: 'styled_hair',
+    voice: {
+      pitch: 0.94,
+      rate: 0.98,
+      baseFreq: 165,
+      timbre: 'triangle',
+      labelBn: 'উষ্ণ ও দৃঢ় কণ্ঠ (Warm Baritone)',
+      labelEn: 'Warm & Steady Baritone',
+    },
   },
   {
-    id: 'zayd',
-    nameBn: 'যায়েদ (হিকমাহ স্কলার)',
-    nameEn: 'Zayd (Oasis Scholar)',
-    roleBn: 'প্রাজ্ঞ গবেষক',
-    roleEn: 'Sage & Puzzle Architect',
+    id: 'aira',
+    codeName: 'CHARACTER 02',
+    nameBn: 'আইরা (প্রধান অন্বেষক)',
+    nameEn: 'Aira (Main Explorer)',
+    roleBn: 'গবেষক, পর্যবেক্ষক ও ধাঁধা-বিশারদ',
+    roleEn: 'Main Female Explorer & Puzzle Solver',
+    personalityBn: 'সৃজনশীল, মেধাবী, চিন্তাশীল, আত্মবিশ্বাসী এবং সহায়ক।',
+    personalityEn: 'Creative, intelligent, thoughtful, confident, and supportive.',
     backstoryBn:
-      'প্রাচীন পাণ্ডুলিপি, জ্যোতির্বিজ্ঞান ও পবিত্র জ্যামিতির রহস্য অন্বেষণকারী।',
+      'সবুজ ও সায়ান কারুকার্যময় শালীন অ্যাডভেঞ্চার টিউনিক ও কম্পাস স্যাচেল নিয়ে আইরা জ্যামিতিক ধাঁধা ও প্রাচীন রহস্য উন্মোচন করেন।',
     backstoryEn:
-      'Decoder of sacred geometry chambers, historical manuscripts, and planetary harmonics.',
-    abilityBn: '+৩০% আলোর অরব আকর্ষণ ক্ষমতা',
-    abilityEn: '+30% Light Orb Collection Radius',
-    speedBonus: 1.02,
-    magnetBonus: 1.3,
+      'Wearing an elegant green-and-cyan modest adventure tunic and compass lens, Aira decodes sacred geometry and environmental mysteries.',
+    abilityBn: '+১২% চলার গতি ও দীর্ঘ পাজল হিন্ট প্রদর্শনী',
+    abilityEn: '+12% Agility & Extended Puzzle Pattern Clarity',
+    defaultOutfit: 'emerald',
+    defaultHairStyle: 'modest_wrap',
+    defaultOutfitStyle: 'tunic_modest',
+    defaultShoeStyle: 'ranger_greaves',
+    defaultBackpack: 'field_notebook_pack',
+    defaultAccessory: 'compass',
+    skinToneHex: '#E8B899',
+    hairColorHex: '#241B18',
+    eyeColorHex: '#2B4C3F',
+    speedBonus: 1.12,
+    magnetBonus: 1.08,
     shieldCharges: 0,
-    headgear: 'hood',
+    boostBonusSec: 0.25,
+    puzzleBonusSec: 0.35,
+    headgear: 'modest_hijab',
+    voice: {
+      pitch: 1.18,
+      rate: 1.0,
+      baseFreq: 255,
+      timbre: 'sine',
+      labelBn: 'স্পষ্ট ও মমতাময় কণ্ঠ (Clear Expressive)',
+      labelEn: 'Clear Expressive Voice',
+    },
   },
   {
-    id: 'safiyya',
-    nameBn: 'সাফিয়্যা (স্টার ওয়েভার)',
-    nameEn: 'Safiyya (Star Weaver)',
-    roleBn: 'শান্তি দূত ও স্থপতি',
-    roleEn: 'Harmony Envoy & Architect',
+    id: 'zayn',
+    codeName: 'CHARACTER 03',
+    nameBn: 'জায়েন (প্রযুক্তি বিশেষজ্ঞ)',
+    nameEn: 'Zayn (Technology Specialist)',
+    roleBn: 'প্রযুক্তি, উদ্ভাবন ও যন্ত্রবিদ',
+    roleEn: 'Technology & Innovation Specialist',
+    personalityBn: 'উদ্ভাবনী, বিশ্লেষণধর্মী, রসবোধসম্পন্ন এবং উপস্থিতবুদ্ধি সম্পন্ন।',
+    personalityEn: 'Inventive, analytical, witty, and endlessly resourceful.',
     backstoryBn:
-      'প্রকৃতির ভারসাম্য, সবুজ বাগান ও শান্তিময় স্থাপত্য গঠনের কারিগর।',
+      'বেগুনি ও নীল আধুনিক টেক-ভেস্ট এবং হোলো-ভাইজর গ্যাজেটসহ জায়েন যান্ত্রিক ধাঁধা সমাধান ও হোভার-গ্লাইডার টিউন করেন।',
     backstoryEn:
-      'Caretaker of Noor Sanctuary oasis groves who builds peaceful sanctuaries across every biome.',
-    abilityBn: '+৬% গতি ও +২০% সংগ্রহ ব্যাসার্ধ',
-    abilityEn: '+6% Speed & +20% Pickup Radius',
+      'Outfitted in a purple-and-blue utility vest with holographic wrist sensors, Zayn calibrates racing thrusters and relic scanners.',
+    abilityBn: '+২৮% অরব ম্যাগনেট ও +০.৭ সে. টার্বো বুস্ট',
+    abilityEn: '+28% Orb Magnet Radius & +0.7s Racing Turbo Boost',
+    defaultOutfit: 'violet',
+    defaultHairStyle: 'tech_spiky',
+    defaultOutfitStyle: 'tech_vest',
+    defaultShoeStyle: 'runner_sneakers',
+    defaultBackpack: 'tech_jetpack',
+    defaultAccessory: 'holo_visor',
+    skinToneHex: '#CFA07E',
+    hairColorHex: '#181C28',
+    eyeColorHex: '#3B2E68',
+    speedBonus: 1.05,
+    magnetBonus: 1.28,
+    shieldCharges: 0,
+    boostBonusSec: 0.7,
+    puzzleBonusSec: 0.2,
+    headgear: 'tech_hair',
+    voice: {
+      pitch: 1.04,
+      rate: 1.08,
+      baseFreq: 196,
+      timbre: 'triangle',
+      labelBn: 'প্রাণবন্ত ও দ্রুত-তাল কণ্ঠ (Crisp Analytical)',
+      labelEn: 'Crisp Analytical Voice',
+    },
+  },
+  {
+    id: 'mira',
+    codeName: 'CHARACTER 04',
+    nameBn: 'মীরা (প্রকৃতি ও আবিষ্কার বিশেষজ্ঞ)',
+    nameEn: 'Mira (Nature & Discovery)',
+    roleBn: 'প্রকৃতিবিদ ও পরিবেশ গবেষক',
+    roleEn: 'Nature & Discovery Specialist',
+    personalityBn: 'ধৈর্যশীল, সূক্ষ্ম পর্যবেক্ষক, সদয়, কৌতূহলী এবং প্রকৃতিপ্রেমী।',
+    personalityEn: 'Patient, observant, kind, deeply curious, and adventurous.',
+    backstoryBn:
+      'সবুজ ও ফিরোজা আউটডোর পারকা এবং হাতে বাঁধা ফিল্ড নোটবুকসহ মীরা উদ্ভিদ, নক্ষত্র ও হারানো নিদর্শন নথিভুক্ত করেন।',
+    backstoryEn:
+      'With a turquoise outdoor parka, woven braid, and leather field journal, Mira studies living ecosystems and locates rare relics.',
+    abilityBn: '+২৫% রিলিক শনাক্তকরণ ক্ষমতা ও +৬% গতি',
+    abilityEn: '+25% Relic Discovery Range & +6% Field Speed',
+    defaultOutfit: 'turquoise',
+    defaultHairStyle: 'braided',
+    defaultOutfitStyle: 'ranger_parka',
+    defaultShoeStyle: 'trail_boots',
+    defaultBackpack: 'field_notebook_pack',
+    defaultAccessory: 'satchel',
+    skinToneHex: '#DDA988',
+    hairColorHex: '#2E1E17',
+    eyeColorHex: '#0D6B68',
     speedBonus: 1.06,
-    magnetBonus: 1.2,
+    magnetBonus: 1.25,
     shieldCharges: 0,
-    headgear: 'crown',
+    boostBonusSec: 0.15,
+    puzzleBonusSec: 0.15,
+    headgear: 'braid_band',
+    voice: {
+      pitch: 1.14,
+      rate: 0.94,
+      baseFreq: 242,
+      timbre: 'sine',
+      labelBn: 'শান্ত ও স্নিগ্ধ কণ্ঠ (Gentle Field Guide)',
+      labelEn: 'Calm & Gentle Tone',
+    },
+  },
+  {
+    id: 'sami',
+    codeName: 'CHARACTER 05',
+    nameBn: 'সামি (তরুণ স্থপতি ও অভিযাত্রী)',
+    nameEn: 'Sami (Creative Builder)',
+    roleBn: 'তরুণ অভিযাত্রী ও ৩ডি নির্মাতা',
+    roleEn: 'Young Adult Explorer & Creative Builder',
+    personalityBn: 'উদ্যমী, কল্পনাপ্রবণ, আশাবাদী এবং দলগত কাজে দক্ষ।',
+    personalityEn: 'Energetic, imaginative, optimistic, and teamwork-driven.',
+    backstoryBn:
+      'কমলা ও সায়ান স্ট্রাইপড ওভারশার্ট, স্পোর্টস স্নিকার্স ও কমপ্যাক্ট টুলকিট ব্যাকপ্যাক নিয়ে সামি উদ্যান ও মণ্ডপ নির্মাণ করেন।',
+    backstoryEn:
+      'Sporting an energetic orange-and-cyan builder rig, sneakers, and precision toolkit pack, Sami crafts pavilions and leads creative teamwork.',
+    abilityBn: '+১০% দৌড় গতি ও +২০% ক্রিয়েটিভ পয়েন্ট বোনাস',
+    abilityEn: '+10% Sprint Speed & +20% Creative Build Bonus',
+    defaultOutfit: 'amber_cyan',
+    defaultHairStyle: 'short_crop',
+    defaultOutfitStyle: 'builder_rig',
+    defaultShoeStyle: 'runner_sneakers',
+    defaultBackpack: 'builder_toolkit',
+    defaultAccessory: 'cape_clasp',
+    skinToneHex: '#E4B190',
+    hairColorHex: '#251E1B',
+    eyeColorHex: '#2D4A66',
+    speedBonus: 1.1,
+    magnetBonus: 1.12,
+    shieldCharges: 0,
+    boostBonusSec: 0.35,
+    puzzleBonusSec: 0,
+    headgear: 'builder_crop',
+    voice: {
+      pitch: 1.07,
+      rate: 1.1,
+      baseFreq: 210,
+      timbre: 'triangle',
+      labelBn: 'উচ্ছ্বসিত ও প্রাণচঞ্চল কণ্ঠ (Upbeat Energetic)',
+      labelEn: 'Upbeat & Energetic Voice',
+    },
   },
 ];
 
 export const QS_OUTFITS: OutfitPalette[] = [
   {
     id: 'sapphire',
-    labelBn: 'রয়েল স্যাফায়ার',
-    labelEn: 'Royal Sapphire',
+    labelBn: 'রয়েল স্যাফায়ার (নীল/সায়ান)',
+    labelEn: 'Rayan Blue & Cyan',
     primary: 0x1d4ed8,
     secondary: 0x0f2e6e,
     accent: 0x38bdf8,
@@ -107,13 +240,43 @@ export const QS_OUTFITS: OutfitPalette[] = [
   },
   {
     id: 'emerald',
-    labelBn: 'জান্নাতি এম্যারাল্ড',
-    labelEn: 'Sanctuary Emerald',
+    labelBn: 'এম্যারাল্ড ও সায়ান',
+    labelEn: 'Aira Green & Cyan',
     primary: 0x059669,
     secondary: 0x064e3b,
-    accent: 0x34d399,
+    accent: 0x22d3ee,
     metal: 0xe2e8f0,
-    cssSwatch: 'linear-gradient(135deg, #059669, #34D399)',
+    cssSwatch: 'linear-gradient(135deg, #059669, #22D3EE)',
+  },
+  {
+    id: 'violet',
+    labelBn: 'বেগুনি ও নীল টেক',
+    labelEn: 'Zayn Purple & Blue',
+    primary: 0x6d28d9,
+    secondary: 0x1e296b,
+    accent: 0x38bdf8,
+    metal: 0xe0e7ff,
+    cssSwatch: 'linear-gradient(135deg, #6D28D9, #2563EB)',
+  },
+  {
+    id: 'turquoise',
+    labelBn: 'সবুজ ও ফিরোজা প্রকৃতি',
+    labelEn: 'Mira Green & Turquoise',
+    primary: 0x0f766e,
+    secondary: 0x064e3b,
+    accent: 0x2dd4bf,
+    metal: 0xd1fae5,
+    cssSwatch: 'linear-gradient(135deg, #0F766E, #2DD4BF)',
+  },
+  {
+    id: 'amber_cyan',
+    labelBn: 'কমলা ও সায়ান নির্মাতা',
+    labelEn: 'Sami Orange & Cyan',
+    primary: 0xea580c,
+    secondary: 0x164e63,
+    accent: 0x22d3ee,
+    metal: 0xfef3c7,
+    cssSwatch: 'linear-gradient(135deg, #EA580C, #22D3EE)',
   },
   {
     id: 'cyan',
@@ -126,16 +289,6 @@ export const QS_OUTFITS: OutfitPalette[] = [
     cssSwatch: 'linear-gradient(135deg, #0891B2, #67E8F9)',
   },
   {
-    id: 'violet',
-    labelBn: 'মিস্টিক ভায়োলেট',
-    labelEn: 'Nebula Violet',
-    primary: 0x6d28d9,
-    secondary: 0x3b1373,
-    accent: 0xa78bfa,
-    metal: 0xe0e7ff,
-    cssSwatch: 'linear-gradient(135deg, #6D28D9, #A78BFA)',
-  },
-  {
     id: 'silver',
     labelBn: 'প্লাটিনাম সিলভার',
     labelEn: 'Titanium Silver',
@@ -145,6 +298,37 @@ export const QS_OUTFITS: OutfitPalette[] = [
     metal: 0xf1f5f9,
     cssSwatch: 'linear-gradient(135deg, #334155, #CBD5E1)',
   },
+];
+
+export const QS_HAIRSTYLES: { id: HairStyleId; bn: string; en: string }[] = [
+  { id: 'swept', bn: 'আধুনিক ওয়েভি (রায়ান স্টাইল)', en: 'Swept Adventure Hair' },
+  { id: 'modest_wrap', bn: 'শালীন হিজাব ড্রেপ (আইরা স্টাইল)', en: 'Modest Flowing Hijab' },
+  { id: 'tech_spiky', bn: 'আধুনিক টেক স্টাইল (জায়েন)', en: 'Modern Tech Cut' },
+  { id: 'braided', bn: 'প্রাকৃতিক বেণী ও হেডব্যান্ড (মীরা)', en: 'Natural Braid & Band' },
+  { id: 'short_crop', bn: 'স্পোর্টি ক্রপ (সামি স্টাইল)', en: 'Short Sport Crop' },
+  { id: 'default', bn: 'ক্লাসিক ইউনিভার্সাল', en: 'Classic Natural' },
+];
+
+export const QS_OUTFIT_STYLES: { id: OutfitStyleId; bn: string; en: string }[] = [
+  { id: 'adventurer', bn: 'অ্যাডভেঞ্চার জ্যাকেট', en: 'Adventure Jacket' },
+  { id: 'tunic_modest', bn: 'শালীন এক্সপ্লোর টিউনিক', en: 'Modest Explorer Tunic' },
+  { id: 'tech_vest', bn: 'ভবিষ্যৎমুখী টেক ভেস্ট', en: 'Futuristic Tech Vest' },
+  { id: 'ranger_parka', bn: 'আউটডোর প্রকৃতি পারকা', en: 'Nature Ranger Parka' },
+  { id: 'builder_rig', bn: 'ক্রিয়েটিভ ওভারশার্ট', en: 'Builder Overshirt' },
+];
+
+export const QS_SHOE_STYLES: { id: ShoeStyleId; bn: string; en: string }[] = [
+  { id: 'trail_boots', bn: 'ট্রেইল বুট', en: 'Trail Boots' },
+  { id: 'runner_sneakers', bn: 'স্পোর্টস স্নিকার্স', en: 'Sport Sneakers' },
+  { id: 'ranger_greaves', bn: 'কমফোর্ট ফিল্ড বুট', en: 'Comfort Field Boots' },
+];
+
+export const QS_BACKPACK_STYLES: { id: BackpackStyleId; bn: string; en: string }[] = [
+  { id: 'explorer_pack', bn: 'অভিযাত্রী ব্যাকপ্যাক', en: 'Explorer Backpack' },
+  { id: 'field_notebook_pack', bn: 'ফিল্ড নোটবুক ব্যাগ', en: 'Field Notebook Pack' },
+  { id: 'tech_jetpack', bn: 'টেক থ্রাস্টার প্যাক', en: 'Tech Thruster Pack' },
+  { id: 'builder_toolkit', bn: 'ক্রিয়েটিভ টুলকিট', en: 'Creative Toolkit' },
+  { id: 'none', bn: 'ব্যাকপ্যাক ছাড়া', en: 'No Backpack' },
 ];
 
 export const QS_WORLDS: GameWorldDef[] = [
@@ -160,23 +344,23 @@ export const QS_WORLDS: GameWorldDef[] = [
     statusEn: 'Full Campaign',
     unlockLevel: 1,
     accentHex: '#0891B2',
-    controlsHintBn: 'A/D বা সোয়াইপ করে লেন বদলান · Space/উপরে লাফ · P পজ',
-    controlsHintEn: 'A/D or Swipe to switch lanes · Space / Tap Up Jump · P Pause',
+    controlsHintBn: 'A/D বা সোয়াইপ লেন · Space লাফ · C ক্রাউচ · F অভিবাদন · P পজ',
+    controlsHintEn: 'A/D Lanes · Space Jump · C Crouch · F Wave · P Pause',
   },
   {
     id: 'openworld',
     titleBn: 'এক্সপ্লোরেশন ওয়ার্ল্ড',
     titleEn: 'Exploration World',
-    subtitleBn: 'নূর ভ্যালির গ্রাম, ৬টি রিলিক উদ্ধার ও ৪ জন প্রাজ্ঞ গাইডের সাথে সাক্ষাৎ',
-    subtitleEn: 'Roam Noor Valley, greet 4 elders & recover 6 Knowledge Relics',
+    subtitleBn: 'নূর ভ্যালির গ্রাম, ৬টি রিলিক, ৪ প্রাজ্ঞ ও ৫ প্রধান চরিত্রের গল্প',
+    subtitleEn: 'Roam Noor Valley, 6 Relics, 4 Elders & all 5 main cast companions',
     badgeBn: 'মুক্ত ভ্রমণ',
     badgeEn: 'Exploration',
-    statusBn: 'রিলিক ও গাইড মিশন',
-    statusEn: 'Interactive Roam',
+    statusBn: 'রিলিক ও চরিত্রের গল্প',
+    statusEn: 'Cast & Relics',
     unlockLevel: 1,
     accentHex: '#059669',
-    controlsHintBn: 'WASD / ডি-প্যাডে হাঁটুন · কম্পাস দেখে রিলিক ও গাইড খুঁজুন',
-    controlsHintEn: 'WASD / D-Pad to walk · Follow compass to elders & relics',
+    controlsHintBn: 'WASD / ডি-প্যাডে হাঁটুন · বন্ধু ও রিলিকের কাছে গিয়ে কথা বলুন',
+    controlsHintEn: 'WASD / D-Pad Walk · Shift Sprint · C Crouch · Approach cast allies',
   },
   {
     id: 'racing',
@@ -285,6 +469,16 @@ export const QS_QUESTS: QuestDef[] = [
     descEn: 'Speak with all 4 oasis elders in Exploration World',
     target: 4,
     rewardPoints: 200,
+  },
+  {
+    id: 'q_cast_reunion',
+    world: 'openworld',
+    titleBn: 'পাঁচ অভিযাত্রীর মিলন',
+    titleEn: 'Team Reunion in Noor Valley',
+    descBn: 'এক্সপ্লোরেশন ওয়ার্ল্ডে দলের বাকি ৪ প্রধান চরিত্রের সাথে কথা বলুন',
+    descEn: 'Meet your 4 fellow QS World main characters in Exploration World',
+    target: 4,
+    rewardPoints: 220,
   },
   {
     id: 'q_racing_lap',
@@ -413,9 +607,53 @@ const VALID_MODES = new Set<GameModeId>([
   'education',
   'multiplayer',
 ]);
-const VALID_CHARS = new Set<CharacterId>(['tariq', 'noor', 'zayd', 'safiyya']);
-const VALID_OUTFITS = new Set<OutfitThemeId>(['sapphire', 'emerald', 'cyan', 'violet', 'silver']);
-const VALID_ACCESSORIES = new Set<AccessoryId>(['none', 'satchel', 'compass', 'cape_clasp']);
+const VALID_CHARS = new Set<CharacterId>(['rayan', 'aira', 'zayn', 'mira', 'sami']);
+const LEGACY_CHAR_MAP: Record<string, CharacterId> = {
+  tariq: 'rayan',
+  noor: 'aira',
+  zayd: 'zayn',
+  safiyya: 'mira',
+};
+const VALID_OUTFITS = new Set<OutfitThemeId>([
+  'sapphire',
+  'emerald',
+  'cyan',
+  'violet',
+  'turquoise',
+  'amber_cyan',
+  'silver',
+]);
+const VALID_ACCESSORIES = new Set<AccessoryId>([
+  'none',
+  'satchel',
+  'compass',
+  'cape_clasp',
+  'holo_visor',
+  'climbing_hook',
+]);
+const VALID_HAIR = new Set<HairStyleId>([
+  'default',
+  'swept',
+  'short_crop',
+  'modest_wrap',
+  'braided',
+  'tech_spiky',
+]);
+const VALID_OUTFIT_STYLE = new Set<OutfitStyleId>([
+  'adventurer',
+  'tunic_modest',
+  'tech_vest',
+  'ranger_parka',
+  'builder_rig',
+]);
+const VALID_SHOES = new Set<ShoeStyleId>(['trail_boots', 'runner_sneakers', 'ranger_greaves']);
+const VALID_BACKPACK = new Set<BackpackStyleId>([
+  'none',
+  'explorer_pack',
+  'field_notebook_pack',
+  'tech_jetpack',
+  'builder_toolkit',
+]);
 const VALID_GRAPHICS = new Set<GraphicsQuality>(['low', 'medium', 'high']);
 const VALID_CAMERAS = new Set<CameraMode>(['follow', 'wide', 'cinematic']);
 const VALID_PROP_KINDS = new Set<CreativePropKind>([
@@ -426,6 +664,17 @@ const VALID_PROP_KINDS = new Set<CreativePropKind>([
   'fountain',
   'courtyard',
 ]);
+
+export function getDefaultCustomizationForCharacter(id: CharacterId): CharacterCustomization {
+  const prof = QS_CHARACTERS.find((c) => c.id === id) ?? QS_CHARACTERS[0];
+  return {
+    hairStyle: prof.defaultHairStyle,
+    outfitStyle: prof.defaultOutfitStyle,
+    shoeStyle: prof.defaultShoeStyle,
+    backpackStyle: prof.defaultBackpack,
+    skinToneHex: prof.skinToneHex,
+  };
+}
 
 function clampInt(val: unknown, fallback: number, min = 0, max = 1_000_000): number {
   if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
@@ -493,7 +742,7 @@ export function defaultSaveState(): PlayerSaveState {
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     playerName: 'মুসাফির',
     noorPoints: 120,
     totalCollectedOrbs: 0,
@@ -509,12 +758,17 @@ export function defaultSaveState(): PlayerSaveState {
     lastPlayedAt: 0,
     cosmosDiscovered: [],
     npcMet: [],
+    alliesMet: [],
+    unlockedStoryBeats: ['story_ch1'],
     creativeStructures: DEFAULT_CREATIVE_PROPS.map((p) => ({ ...p })),
-    creativeProjects: [{ ...DEFAULT_PROJECT, structures: DEFAULT_CREATIVE_PROPS.map((p) => ({ ...p })) }],
+    creativeProjects: [
+      { ...DEFAULT_PROJECT, structures: DEFAULT_CREATIVE_PROPS.map((p) => ({ ...p })) },
+    ],
     activeCreativeProjectId: DEFAULT_PROJECT.id,
-    selectedCharacter: 'tariq',
+    selectedCharacter: 'rayan',
     selectedOutfit: 'sapphire',
-    selectedAccessory: 'satchel',
+    selectedAccessory: 'climbing_hook',
+    customization: getDefaultCustomizationForCharacter('rayan'),
     upgrades: {
       lantern: 1,
       boots: 1,
@@ -527,6 +781,8 @@ export function defaultSaveState(): PlayerSaveState {
     cameraMode: 'follow',
     musicEnabled: true,
     sfxEnabled: true,
+    voiceEnabled: true,
+    voiceVolume: 0.85,
     reducedMotion: prefersReduced,
     showFps: false,
     language: 'bn',
@@ -538,6 +794,7 @@ export function loadGameSave(): PlayerSaveState {
   try {
     const raw =
       localStorage.getItem(SAVE_KEY) ??
+      localStorage.getItem(LEGACY_V3_KEY) ??
       localStorage.getItem(LEGACY_V2_KEY) ??
       localStorage.getItem(LEGACY_V1_KEY);
     if (!raw) return def;
@@ -551,6 +808,32 @@ export function loadGameSave(): PlayerSaveState {
         : typeof parsed.hasanat === 'number' && Number.isFinite(parsed.hasanat)
           ? clampInt(parsed.hasanat, def.noorPoints)
           : def.noorPoints;
+
+    const rawCharStr = String(parsed.selectedCharacter ?? '');
+    const resolvedChar: CharacterId = VALID_CHARS.has(rawCharStr as CharacterId)
+      ? (rawCharStr as CharacterId)
+      : LEGACY_CHAR_MAP[rawCharStr] ?? def.selectedCharacter;
+
+    const charDefaultCustom = getDefaultCustomizationForCharacter(resolvedChar);
+    const rawCustom = parsed.customization ?? ({} as Partial<CharacterCustomization>);
+    const customization: CharacterCustomization = {
+      hairStyle: VALID_HAIR.has(rawCustom.hairStyle as HairStyleId)
+        ? (rawCustom.hairStyle as HairStyleId)
+        : charDefaultCustom.hairStyle,
+      outfitStyle: VALID_OUTFIT_STYLE.has(rawCustom.outfitStyle as OutfitStyleId)
+        ? (rawCustom.outfitStyle as OutfitStyleId)
+        : charDefaultCustom.outfitStyle,
+      shoeStyle: VALID_SHOES.has(rawCustom.shoeStyle as ShoeStyleId)
+        ? (rawCustom.shoeStyle as ShoeStyleId)
+        : charDefaultCustom.shoeStyle,
+      backpackStyle: VALID_BACKPACK.has(rawCustom.backpackStyle as BackpackStyleId)
+        ? (rawCustom.backpackStyle as BackpackStyleId)
+        : charDefaultCustom.backpackStyle,
+      skinToneHex:
+        typeof rawCustom.skinToneHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(rawCustom.skinToneHex)
+          ? rawCustom.skinToneHex
+          : charDefaultCustom.skinToneHex,
+    };
 
     const sanitizedStructures = Array.isArray(parsed.creativeStructures)
       ? parsed.creativeStructures
@@ -595,7 +878,7 @@ export function loadGameSave(): PlayerSaveState {
     const rawUpgrades = parsed.upgrades ?? ({} as Partial<PlayerSaveState['upgrades']>);
 
     return {
-      schemaVersion: 3,
+      schemaVersion: 4,
       playerName:
         typeof parsed.playerName === 'string' && parsed.playerName.trim().length > 0
           ? parsed.playerName.slice(0, 24)
@@ -621,18 +904,22 @@ export function loadGameSave(): PlayerSaveState {
       lastPlayedAt: clampInt(parsed.lastPlayedAt, 0, 0, Number.MAX_SAFE_INTEGER),
       cosmosDiscovered: sanitizeStringArray(parsed.cosmosDiscovered),
       npcMet: sanitizeStringArray(parsed.npcMet),
+      alliesMet: sanitizeStringArray(parsed.alliesMet),
+      unlockedStoryBeats:
+        sanitizeStringArray(parsed.unlockedStoryBeats).length > 0
+          ? sanitizeStringArray(parsed.unlockedStoryBeats)
+          : ['story_ch1'],
       creativeStructures: sanitizedStructures,
       creativeProjects: sanitizedProjects,
       activeCreativeProjectId,
-      selectedCharacter: VALID_CHARS.has(parsed.selectedCharacter as CharacterId)
-        ? (parsed.selectedCharacter as CharacterId)
-        : def.selectedCharacter,
+      selectedCharacter: resolvedChar,
       selectedOutfit: VALID_OUTFITS.has(parsed.selectedOutfit as OutfitThemeId)
         ? (parsed.selectedOutfit as OutfitThemeId)
         : def.selectedOutfit,
       selectedAccessory: VALID_ACCESSORIES.has(parsed.selectedAccessory as AccessoryId)
         ? (parsed.selectedAccessory as AccessoryId)
         : def.selectedAccessory,
+      customization,
       upgrades: {
         lantern: clampInt(rawUpgrades.lantern, 1, 1, 5),
         boots: clampInt(rawUpgrades.boots, 1, 1, 5),
@@ -652,6 +939,11 @@ export function loadGameSave(): PlayerSaveState {
         : def.cameraMode,
       musicEnabled: typeof parsed.musicEnabled === 'boolean' ? parsed.musicEnabled : def.musicEnabled,
       sfxEnabled: typeof parsed.sfxEnabled === 'boolean' ? parsed.sfxEnabled : def.sfxEnabled,
+      voiceEnabled: typeof parsed.voiceEnabled === 'boolean' ? parsed.voiceEnabled : def.voiceEnabled,
+      voiceVolume:
+        typeof parsed.voiceVolume === 'number' && Number.isFinite(parsed.voiceVolume)
+          ? Math.max(0, Math.min(1, parsed.voiceVolume))
+          : def.voiceVolume,
       reducedMotion:
         typeof parsed.reducedMotion === 'boolean' ? parsed.reducedMotion : def.reducedMotion,
       showFps: typeof parsed.showFps === 'boolean' ? parsed.showFps : def.showFps,
@@ -666,7 +958,7 @@ export function persistGameSave(state: PlayerSaveState): void {
   try {
     const safeState: PlayerSaveState = {
       ...state,
-      schemaVersion: 3,
+      schemaVersion: 4,
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(safeState));
   } catch {

@@ -7,11 +7,89 @@ export type GameModeId =
   | 'education'
   | 'multiplayer';
 
-export type CharacterId = 'tariq' | 'noor' | 'zayd' | 'safiyya';
+export type CharacterId = 'rayan' | 'aira' | 'zayn' | 'mira' | 'sami';
 
-export type OutfitThemeId = 'sapphire' | 'emerald' | 'cyan' | 'violet' | 'silver';
+export type OutfitThemeId =
+  | 'sapphire'
+  | 'emerald'
+  | 'cyan'
+  | 'violet'
+  | 'turquoise'
+  | 'amber_cyan'
+  | 'silver';
 
-export type AccessoryId = 'none' | 'satchel' | 'compass' | 'cape_clasp';
+export type HairStyleId =
+  | 'default'
+  | 'swept'
+  | 'short_crop'
+  | 'modest_wrap'
+  | 'braided'
+  | 'tech_spiky';
+
+export type OutfitStyleId =
+  | 'adventurer'
+  | 'tunic_modest'
+  | 'tech_vest'
+  | 'ranger_parka'
+  | 'builder_rig';
+
+export type ShoeStyleId = 'trail_boots' | 'runner_sneakers' | 'ranger_greaves';
+
+export type BackpackStyleId =
+  | 'none'
+  | 'explorer_pack'
+  | 'field_notebook_pack'
+  | 'tech_jetpack'
+  | 'builder_toolkit';
+
+export type AccessoryId =
+  | 'none'
+  | 'satchel'
+  | 'compass'
+  | 'cape_clasp'
+  | 'holo_visor'
+  | 'climbing_hook';
+
+export type CharacterAnimState =
+  | 'idle'
+  | 'walk'
+  | 'run'
+  | 'sprint'
+  | 'jump'
+  | 'land'
+  | 'turn'
+  | 'crouch'
+  | 'interact'
+  | 'celebrate'
+  | 'wave'
+  | 'pickup'
+  | 'climb';
+
+export type CharacterExpression =
+  | 'neutral'
+  | 'happy'
+  | 'curious'
+  | 'surprised'
+  | 'focused'
+  | 'thoughtful'
+  | 'friendly';
+
+export interface CharacterCustomization {
+  hairStyle: HairStyleId;
+  outfitStyle: OutfitStyleId;
+  shoeStyle: ShoeStyleId;
+  backpackStyle: BackpackStyleId;
+  skinToneHex?: string;
+}
+
+export interface CharacterVoiceProfile {
+  pitch: number;
+  rate: number;
+  baseFreq: number;
+  timbre: OscillatorType;
+  labelBn: string;
+  labelEn: string;
+}
 
 export type CreativePropKind =
   | 'arch'
@@ -47,18 +125,33 @@ export type LocaleLang = 'bn' | 'en';
 
 export interface CharacterProfile {
   id: CharacterId;
+  codeName: string;
   nameBn: string;
   nameEn: string;
   roleBn: string;
   roleEn: string;
+  personalityBn: string;
+  personalityEn: string;
   backstoryBn: string;
   backstoryEn: string;
   abilityBn: string;
   abilityEn: string;
+  defaultOutfit: OutfitThemeId;
+  defaultHairStyle: HairStyleId;
+  defaultOutfitStyle: OutfitStyleId;
+  defaultShoeStyle: ShoeStyleId;
+  defaultBackpack: BackpackStyleId;
+  defaultAccessory: AccessoryId;
+  skinToneHex: string;
+  hairColorHex: string;
+  eyeColorHex: string;
   speedBonus: number;
   magnetBonus: number;
   shieldCharges: number;
-  headgear: 'hood' | 'kufi' | 'hijab' | 'crown';
+  boostBonusSec: number;
+  puzzleBonusSec: number;
+  headgear: 'styled_hair' | 'modest_hijab' | 'tech_hair' | 'braid_band' | 'builder_crop';
+  voice: CharacterVoiceProfile;
 }
 
 export interface OutfitPalette {
@@ -144,12 +237,15 @@ export interface PlayerSaveState {
   lastPlayedAt: number;
   cosmosDiscovered: string[];
   npcMet: string[];
+  alliesMet: string[];
+  unlockedStoryBeats: string[];
   creativeStructures: CreativeProp[];
   creativeProjects: CreativeProject[];
   activeCreativeProjectId: string;
   selectedCharacter: CharacterId;
   selectedOutfit: OutfitThemeId;
   selectedAccessory: AccessoryId;
+  customization: CharacterCustomization;
   upgrades: {
     lantern: number;
     boots: number;
@@ -162,6 +258,8 @@ export interface PlayerSaveState {
   cameraMode: CameraMode;
   musicEnabled: boolean;
   sfxEnabled: boolean;
+  voiceEnabled: boolean;
+  voiceVolume: number;
   reducedMotion: boolean;
   showFps: boolean;
   language: LocaleLang;
@@ -191,6 +289,8 @@ export interface LiveSessionStats {
   adventureOrbTarget: number;
   openRelicsCollected: number;
   openRelicsTotal: number;
+  animState?: CharacterAnimState;
+  expression?: CharacterExpression;
   chapterBn: string;
   chapterEn: string;
   objectiveBn: string | null;

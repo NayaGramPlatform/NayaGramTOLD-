@@ -1,48 +1,71 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
   Award,
+  BookOpen,
   Check,
   Compass,
   Cpu,
   Flame,
   Gamepad2,
   Hammer,
+  MessageSquare,
+  Mic,
   Play,
   RotateCcw,
   Shield,
   Sliders,
   Sparkles,
+  Square,
   Trophy,
   UserCheck,
+  Users,
   Volume2,
   VolumeX,
   Wind,
 } from 'lucide-react';
 import {
   AccessoryId,
+  BackpackStyleId,
   CameraMode,
+  CharacterAnimState,
+  CharacterExpression,
   CharacterId,
   GameModeId,
   GraphicsQuality,
+  HairStyleId,
+  OutfitStyleId,
   OutfitThemeId,
   PlayerSaveState,
+  ShoeStyleId,
 } from '../types';
 import {
   defaultSaveState,
+  getDefaultCustomizationForCharacter,
   getLevelFromPoints,
   loadGameSave,
   persistGameSave,
   QS_ACHIEVEMENTS,
+  QS_BACKPACK_STYLES,
   QS_CHARACTERS,
+  QS_HAIRSTYLES,
+  QS_OUTFIT_STYLES,
   QS_OUTFITS,
   QS_QUESTS,
+  QS_SHOE_STYLES,
   QS_UPGRADES,
   QS_WORLDS,
   toBnNumber,
 } from '../storage/gameSave';
 import { COSMOS_NODES } from '../data/worldContent';
+import {
+  CHARACTER_ANIMATION_LIST,
+  CHARACTER_EXPRESSION_LIST,
+  CHARACTER_STORIES,
+  INTERCONNECTED_STORY_CHAPTERS,
+} from '../data/characterUniverse';
+import { characterVoice, VoicePlaybackState } from '../audio/characterVoice';
 import { gameSynth } from '../audio/soundSynth';
 import { QS_ACCESSORIES } from './QSHubMenus';
 import { QSCharacterPreview } from './QSCharacterPreview';
@@ -61,6 +84,22 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
   const [save, setSave] = useState<PlayerSaveState>(() => loadGameSave());
   const [tab, setTab] = useState<HomeSectionTab>('worlds');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [previewAnim, setPreviewAnim] = useState<CharacterAnimState>('idle');
+  const [previewExpr, setPreviewExpr] = useState<CharacterExpression>('friendly');
+  const [voiceState, setVoiceState] = useState<VoicePlaybackState>({
+    speaking: false,
+    characterId: null,
+    subtitle: '',
+    lipLevel: 0,
+  });
+
+  useEffect(() => {
+    const unsub = characterVoice.subscribe(setVoiceState);
+    return () => {
+      unsub();
+      characterVoice.stop();
+    };
+  }, []);
 
   const isBn = save.language === 'bn';
   const fmt = (n: number | string) => (isBn ? toBnNumber(n) : String(n));
@@ -95,6 +134,8 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
         return save.adventureCompletions;
       case 'q_openworld_elders':
         return save.npcMet.length;
+      case 'q_cast_reunion':
+        return save.alliesMet.length;
       case 'q_racing_lap':
         return save.racesCompleted;
       case 'q_puzzle_master':
@@ -191,6 +232,8 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
                 characterId={save.selectedCharacter}
                 outfitId={save.selectedOutfit}
                 accessoryId={save.selectedAccessory}
+                customization={save.customization}
+                graphics={save.graphics}
                 reducedMotion={save.reducedMotion}
                 label={`${isBn ? activeHero.nameBn : activeHero.nameEn}`}
                 className="h-full w-full"
@@ -433,58 +476,202 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
         </section>
       )}
 
-      {/* TAB 2: CHARACTERS, LIVE 3D PREVIEW, OUTFITS, ACCESSORIES & INVENTORY */}
+      {/* TAB 2: CHARACTER STUDIO, 360° 3D PREVIEW, 13 ANIMATIONS, EXPRESSIONS, VOICE & CUSTOMIZATION */}
       {tab === 'customize' && (
         <section className="space-y-6">
-          <div className="qs-surface grid gap-6 p-6 lg:grid-cols-12">
-            <div className="flex flex-col justify-between lg:col-span-4">
-              <div>
-                <h2 className="text-lg font-extrabold text-[#081D38] dark:text-white">
-                  {isBn ? 'লাইভ ৩ডি হিরো প্রিভিউ' : 'Live 3D Hero Preview'}
-                </h2>
-                <p className="mt-1 text-xs text-[#4D6988] dark:text-[#9CB7D4]">
-                  {isBn
-                    ? 'চরিত্র, পোশাক বা অ্যাক্সেসরি পরিবর্তন করলে তাৎক্ষণিক ৩ডি পরিবর্তন দেখুন।'
-                    : 'Real-time WebGL preview updates as you switch character, outfit, or gear.'}
-                </p>
+          <div className="qs-surface grid gap-6 p-5 sm:p-6 lg:grid-cols-12">
+            {/* Left Column: Interactive 360° 3D Stage + Voice + Animations + Expressions */}
+            <div className="flex flex-col gap-4 lg:col-span-5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-extrabold text-[#081D38] dark:text-white">
+                    {isBn ? '৩ডি চরিত্র স্টুডিও (৩৬০° প্রিভিউ)' : '3D Character Studio (360°)'}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[#4D6988] dark:text-[#9CB7D4]">
+                    {isBn
+                      ? 'ড্র্যাগ করে ৩৬০° ঘোরান, জুম করুন এবং ভয়েস ও এনিমেশন পরীক্ষা করুন।'
+                      : 'Drag to orbit 360°, zoom closer to inspect facial detail, test 13 animations & voice.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    gameSynth.play('ui');
+                    updateAndSave((p) => ({
+                      ...p,
+                      selectedOutfit: activeHero.defaultOutfit,
+                      selectedAccessory: activeHero.defaultAccessory,
+                      customization: getDefaultCustomizationForCharacter(activeHero.id),
+                    }));
+                  }}
+                  className="qs-btn-ghost shrink-0 px-2.5 py-1.5 text-[11px] font-bold"
+                >
+                  {isBn ? 'ডিফল্ট লুক' : 'Signature Look'}
+                </button>
               </div>
-              <div className="mt-4 h-64 w-full">
+
+              <div className="h-72 w-full sm:h-80">
                 <QSCharacterPreview
                   characterId={save.selectedCharacter}
                   outfitId={save.selectedOutfit}
                   accessoryId={save.selectedAccessory}
+                  customization={save.customization}
+                  graphics={save.graphics}
+                  animState={previewAnim}
+                  expression={previewExpr}
+                  interactiveControls={true}
                   reducedMotion={save.reducedMotion}
-                  label={isBn ? activeHero.abilityBn : activeHero.abilityEn}
+                  label={`${activeHero.codeName} · ${isBn ? activeHero.nameBn : activeHero.nameEn}`}
                   className="h-full w-full"
                 />
               </div>
+
+              {/* Voice Greeting & Live Lip-Sync Subtitle Box */}
+              <div className="rounded-2xl border border-[#CEE1F6] bg-[#F3F8FF] p-3.5 dark:border-[#1B3763] dark:bg-[#07152C]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-[#0891B2] dark:text-cyan-300">
+                    {isBn ? activeHero.voice.labelBn : activeHero.voice.labelEn}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        gameSynth.unlock();
+                        const story = CHARACTER_STORIES[activeHero.id];
+                        const line = isBn ? story.greetingBn : story.greetingEn;
+                        setPreviewAnim('wave');
+                        setPreviewExpr('happy');
+                        characterVoice.speak(activeHero, line, {
+                          enabled: save.voiceEnabled,
+                          volume: save.voiceVolume,
+                          lang: save.language,
+                        });
+                      }}
+                      className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#1D4ED8] to-[#0891B2] px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:opacity-95"
+                    >
+                      <Mic className="h-3.5 w-3.5" />
+                      {isBn ? 'কণ্ঠ ও অভিবাদন শুনুন' : 'Play Voice Greeting'}
+                    </button>
+                    {voiceState.speaking && (
+                      <button
+                        type="button"
+                        onClick={() => characterVoice.stop()}
+                        className="inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-xl bg-rose-600 px-2.5 py-1.5 text-xs font-bold text-white"
+                        aria-label="Stop Voice"
+                      >
+                        <Square className="h-3 w-3 fill-current" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-2.5 rounded-xl bg-white px-3 py-2 text-xs leading-relaxed text-[#143356] dark:bg-[#041026] dark:text-cyan-100">
+                  <span className="font-bold text-[#0891B2] dark:text-cyan-300">
+                    {isBn ? 'সাবটাইটেল: ' : 'Subtitle: '}
+                  </span>
+                  {voiceState.subtitle
+                    ? voiceState.subtitle
+                    : isBn
+                      ? CHARACTER_STORIES[activeHero.id].greetingBn
+                      : CHARACTER_STORIES[activeHero.id].greetingEn}
+                </div>
+              </div>
+
+              {/* 13 Animation States */}
+              <div className="rounded-2xl border border-[#CEE1F6] bg-[#F5FAFF] p-3.5 dark:border-[#1B3763] dark:bg-[#08172E]">
+                <div className="mb-2 text-xs font-extrabold text-[#081D38] dark:text-white">
+                  {isBn ? '১৩টি এনিমেশন অবস্থা পরীক্ষা করুন' : '13 Character Animations'}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {CHARACTER_ANIMATION_LIST.map((anim) => (
+                    <button
+                      key={anim.id}
+                      type="button"
+                      onClick={() => {
+                        gameSynth.play('ui');
+                        setPreviewAnim(anim.id);
+                      }}
+                      className={`min-h-[32px] cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                        previewAnim === anim.id
+                          ? 'bg-[#0891B2] text-white'
+                          : 'border border-[#D4E6F9] bg-white text-[#1E3B5C] hover:border-cyan-400 dark:border-[#1B3763] dark:bg-[#041026] dark:text-slate-200'
+                      }`}
+                    >
+                      {isBn ? anim.labelBn : anim.labelEn}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 7 Facial Expressions */}
+              <div className="rounded-2xl border border-[#CEE1F6] bg-[#F5FAFF] p-3.5 dark:border-[#1B3763] dark:bg-[#08172E]">
+                <div className="mb-2 text-xs font-extrabold text-[#081D38] dark:text-white">
+                  {isBn ? 'মুখভঙ্গি ও অভিব্যক্তি' : 'Facial Expressions'}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {CHARACTER_EXPRESSION_LIST.map((expr) => (
+                    <button
+                      key={expr.id}
+                      type="button"
+                      onClick={() => {
+                        gameSynth.play('ui');
+                        setPreviewExpr(expr.id);
+                      }}
+                      className={`min-h-[32px] cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                        previewExpr === expr.id
+                          ? 'bg-[#6D28D9] text-white'
+                          : 'border border-[#D4E6F9] bg-white text-[#1E3B5C] hover:border-violet-400 dark:border-[#1B3763] dark:bg-[#041026] dark:text-slate-200'
+                      }`}
+                    >
+                      {isBn ? expr.labelBn : expr.labelEn}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
-            <div className="lg:col-span-8">
-              <h2 className="text-lg font-extrabold text-[#081D38] dark:text-white">
-                {isBn ? 'মূল ৩ডি চরিত্র নির্বাচন' : 'Original 3D Characters'}
-              </h2>
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            {/* Right Column: 5 Original Main Characters Cast */}
+            <div className="lg:col-span-7">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-lg font-extrabold text-[#081D38] dark:text-white">
+                  {isBn
+                    ? 'QS WORLD-এর ৫ জন মূল চরিত্র (Cast)'
+                    : '5 Original Main Characters'}
+                </h2>
+                <span className="text-xs font-bold text-[#0891B2] dark:text-cyan-300">
+                  {isBn
+                    ? `ভ্যালিতে পরিচিত: ${fmt(save.alliesMet.length)}/৪`
+                    : `Allies Met: ${save.alliesMet.length}/4`}
+                </span>
+              </div>
+              <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
                 {QS_CHARACTERS.map((char) => {
                   const selected = save.selectedCharacter === char.id;
+                  const story = CHARACTER_STORIES[char.id];
                   return (
                     <button
                       key={char.id}
                       type="button"
                       onClick={() => {
+                        gameSynth.unlock();
                         gameSynth.play('ui');
-                        updateAndSave((p) => ({ ...p, selectedCharacter: char.id as CharacterId }));
+                        updateAndSave((p) => ({
+                          ...p,
+                          selectedCharacter: char.id as CharacterId,
+                          selectedOutfit: char.defaultOutfit,
+                          selectedAccessory: char.defaultAccessory,
+                          customization: getDefaultCustomizationForCharacter(char.id),
+                        }));
                       }}
                       className={`flex cursor-pointer flex-col justify-between rounded-2xl border p-4 text-left transition-all ${
                         selected
-                          ? 'border-[#0891B2] bg-[#E8F4FE] dark:border-cyan-400 dark:bg-[#0E274D]'
+                          ? 'border-[#0891B2] bg-[#E8F4FE] shadow-md dark:border-cyan-400 dark:bg-[#0E274D]'
                           : 'border-[#CEE1F6] bg-[#F5FAFF] hover:border-cyan-400 dark:border-[#1B3763] dark:bg-[#08172E]'
                       }`}
                     >
                       <div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-base font-extrabold text-[#081D38] dark:text-white">
-                            {isBn ? char.nameBn : char.nameEn}
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-extrabold tracking-wider text-[#0891B2] dark:text-cyan-300">
+                            {char.codeName}
                           </span>
                           {selected && (
                             <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-300">
@@ -493,16 +680,27 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
                             </span>
                           )}
                         </div>
-                        <div className="mt-0.5 text-xs font-bold text-[#0891B2] dark:text-cyan-300">
+                        <div className="mt-0.5 text-base font-extrabold text-[#081D38] dark:text-white">
+                          {isBn ? char.nameBn : char.nameEn}
+                        </div>
+                        <div className="mt-0.5 text-xs font-bold text-[#1D4ED8] dark:text-cyan-200">
                           {isBn ? char.roleBn : char.roleEn}
                         </div>
                         <p className="mt-2 text-xs leading-relaxed text-[#355678] dark:text-[#A9C2DD]">
                           {isBn ? char.backstoryBn : char.backstoryEn}
                         </p>
+                        <div className="mt-2 rounded-lg bg-white/80 px-2.5 py-1.5 text-[11px] text-[#355678] dark:bg-[#041026] dark:text-sky-200">
+                          <strong>{isBn ? 'স্বভাব: ' : 'Trait: '}</strong>
+                          {isBn ? char.personalityBn : char.personalityEn}
+                        </div>
+                        <div className="mt-1.5 text-[11px] text-[#4D6988] dark:text-[#9CB7D4]">
+                          <strong>{isBn ? 'লক্ষ্য: ' : 'Goal: '}</strong>
+                          {isBn ? story.objectiveBn : story.objectiveEn}
+                        </div>
                       </div>
                       <div className="mt-3 flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                        <Sparkles className="h-3.5 w-3.5" />
-                        {isBn ? char.abilityBn : char.abilityEn}
+                        <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                        <span>{isBn ? char.abilityBn : char.abilityEn}</span>
                       </div>
                     </button>
                   );
@@ -511,120 +709,318 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
             </div>
           </div>
 
+          {/* Customization Workshop + Upgrades */}
           <div className="grid gap-6 lg:grid-cols-2">
-            <div className="qs-surface p-6">
+            <div className="qs-surface space-y-5 p-6">
               <h3 className="text-base font-extrabold text-[#081D38] dark:text-white">
-                {isBn ? 'পোশাক ও অ্যাক্সেসরি' : 'Outfits & Accessories'}
+                {isBn
+                  ? 'চুল/হেডওয়্যার, পোশাকের ধরণ, জুতা ও ব্যাকপ্যাক কাস্টমাইজেশন'
+                  : 'Hairstyle, Outfit Silhouette, Footwear, Backpack & Gear'}
               </h3>
-              <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
-                {QS_OUTFITS.map((out) => (
-                  <button
-                    key={out.id}
-                    type="button"
-                    onClick={() => {
-                      gameSynth.play('ui');
-                      updateAndSave((p) => ({ ...p, selectedOutfit: out.id as OutfitThemeId }));
-                    }}
-                    className={`flex min-h-[76px] cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border p-3 ${
-                      save.selectedOutfit === out.id
-                        ? 'border-cyan-500 bg-[#E6F4FE] dark:bg-[#0E274D]'
-                        : 'border-[#CEE1F6] bg-[#F5FAFF] dark:border-[#1B3763] dark:bg-[#08172E]'
-                    }`}
-                  >
-                    <span
-                      className="h-8 w-8 rounded-full ring-2 ring-white/40"
-                      style={{ background: out.cssSwatch }}
-                    />
-                    <span className="text-center text-[11px] font-bold text-[#081D38] dark:text-slate-100">
-                      {isBn ? out.labelBn : out.labelEn}
-                    </span>
-                  </button>
-                ))}
+
+              {/* Color Swatches */}
+              <div>
+                <div className="mb-2 text-xs font-bold text-[#0891B2] dark:text-cyan-300">
+                  {isBn ? 'পোশাকের রঙ থিম' : 'Color Palette'}
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {QS_OUTFITS.map((out) => (
+                    <button
+                      key={out.id}
+                      type="button"
+                      onClick={() => {
+                        gameSynth.play('ui');
+                        updateAndSave((p) => ({ ...p, selectedOutfit: out.id as OutfitThemeId }));
+                      }}
+                      className={`flex min-h-[64px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border p-2.5 ${
+                        save.selectedOutfit === out.id
+                          ? 'border-cyan-500 bg-[#E6F4FE] dark:bg-[#0E274D]'
+                          : 'border-[#CEE1F6] bg-[#F5FAFF] dark:border-[#1B3763] dark:bg-[#08172E]'
+                      }`}
+                    >
+                      <span
+                        className="h-7 w-7 rounded-full ring-2 ring-white/40"
+                        style={{ background: out.cssSwatch }}
+                      />
+                      <span className="text-center text-[10px] font-bold text-[#081D38] dark:text-slate-100">
+                        {isBn ? out.labelBn : out.labelEn}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                {QS_ACCESSORIES.map((acc) => (
-                  <button
-                    key={acc.id}
-                    type="button"
-                    onClick={() => {
-                      gameSynth.play('ui');
-                      updateAndSave((p) => ({ ...p, selectedAccessory: acc.id as AccessoryId }));
-                    }}
-                    className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2 text-xs font-bold ${
-                      save.selectedAccessory === acc.id
-                        ? 'border-cyan-500 bg-[#1D4ED8] text-white'
-                        : 'border-[#CEE1F6] bg-[#F5FAFF] text-[#113054] dark:border-[#1B3763] dark:bg-[#08172E] dark:text-slate-200'
-                    }`}
-                  >
-                    {isBn ? acc.bn : acc.en}
-                  </button>
-                ))}
+              {/* Hairstyles / Modest Hijab */}
+              <div>
+                <div className="mb-2 text-xs font-bold text-[#0891B2] dark:text-cyan-300">
+                  {isBn ? 'চুলের স্টাইল ও শালীন হেডওয়্যার' : 'Hairstyle & Modest Headwear'}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {QS_HAIRSTYLES.map((hs) => (
+                    <button
+                      key={hs.id}
+                      type="button"
+                      onClick={() => {
+                        gameSynth.play('ui');
+                        updateAndSave((p) => ({
+                          ...p,
+                          customization: {
+                            ...p.customization,
+                            hairStyle: hs.id as HairStyleId,
+                          },
+                        }));
+                      }}
+                      className={`min-h-[40px] cursor-pointer rounded-xl border px-3 py-2 text-left text-xs font-bold ${
+                        save.customization.hairStyle === hs.id
+                          ? 'border-cyan-500 bg-[#1D4ED8] text-white'
+                          : 'border-[#CEE1F6] bg-[#F5FAFF] text-[#113054] dark:border-[#1B3763] dark:bg-[#08172E] dark:text-slate-200'
+                      }`}
+                    >
+                      {isBn ? hs.bn : hs.en}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Outfit Silhouette */}
+              <div>
+                <div className="mb-2 text-xs font-bold text-[#0891B2] dark:text-cyan-300">
+                  {isBn ? 'পোশাকের গঠন (Silhouette)' : 'Outfit Style'}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {QS_OUTFIT_STYLES.map((os) => (
+                    <button
+                      key={os.id}
+                      type="button"
+                      onClick={() => {
+                        gameSynth.play('ui');
+                        updateAndSave((p) => ({
+                          ...p,
+                          customization: {
+                            ...p.customization,
+                            outfitStyle: os.id as OutfitStyleId,
+                          },
+                        }));
+                      }}
+                      className={`min-h-[40px] cursor-pointer rounded-xl border px-3 py-2 text-left text-xs font-bold ${
+                        save.customization.outfitStyle === os.id
+                          ? 'border-cyan-500 bg-[#0891B2] text-white'
+                          : 'border-[#CEE1F6] bg-[#F5FAFF] text-[#113054] dark:border-[#1B3763] dark:bg-[#08172E] dark:text-slate-200'
+                      }`}
+                    >
+                      {isBn ? os.bn : os.en}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Footwear & Backpack */}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <div className="mb-2 text-xs font-bold text-[#0891B2] dark:text-cyan-300">
+                    {isBn ? 'জুতা' : 'Footwear'}
+                  </div>
+                  <div className="space-y-1.5">
+                    {QS_SHOE_STYLES.map((sh) => (
+                      <button
+                        key={sh.id}
+                        type="button"
+                        onClick={() => {
+                          gameSynth.play('ui');
+                          updateAndSave((p) => ({
+                            ...p,
+                            customization: {
+                              ...p.customization,
+                              shoeStyle: sh.id as ShoeStyleId,
+                            },
+                          }));
+                        }}
+                        className={`min-h-[38px] w-full cursor-pointer rounded-xl border px-3 py-1.5 text-left text-xs font-bold ${
+                          save.customization.shoeStyle === sh.id
+                            ? 'border-emerald-500 bg-emerald-600 text-white'
+                            : 'border-[#CEE1F6] bg-[#F5FAFF] text-[#113054] dark:border-[#1B3763] dark:bg-[#08172E] dark:text-slate-200'
+                        }`}
+                      >
+                        {isBn ? sh.bn : sh.en}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-2 text-xs font-bold text-[#0891B2] dark:text-cyan-300">
+                    {isBn ? 'ব্যাকপ্যাক' : 'Backpack'}
+                  </div>
+                  <div className="space-y-1.5">
+                    {QS_BACKPACK_STYLES.map((bp) => (
+                      <button
+                        key={bp.id}
+                        type="button"
+                        onClick={() => {
+                          gameSynth.play('ui');
+                          updateAndSave((p) => ({
+                            ...p,
+                            customization: {
+                              ...p.customization,
+                              backpackStyle: bp.id as BackpackStyleId,
+                            },
+                          }));
+                        }}
+                        className={`min-h-[38px] w-full cursor-pointer rounded-xl border px-3 py-1.5 text-left text-xs font-bold ${
+                          save.customization.backpackStyle === bp.id
+                            ? 'border-cyan-500 bg-[#1D4ED8] text-white'
+                            : 'border-[#CEE1F6] bg-[#F5FAFF] text-[#113054] dark:border-[#1B3763] dark:bg-[#08172E] dark:text-slate-200'
+                        }`}
+                      >
+                        {isBn ? bp.bn : bp.en}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Accessories */}
+              <div>
+                <div className="mb-2 text-xs font-bold text-[#0891B2] dark:text-cyan-300">
+                  {isBn ? 'গ্যাজেট ও অ্যাক্সেসরি' : 'Accessories'}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {QS_ACCESSORIES.map((acc) => (
+                    <button
+                      key={acc.id}
+                      type="button"
+                      onClick={() => {
+                        gameSynth.play('ui');
+                        updateAndSave((p) => ({ ...p, selectedAccessory: acc.id as AccessoryId }));
+                      }}
+                      className={`min-h-[42px] cursor-pointer rounded-xl border px-3 py-2 text-xs font-bold ${
+                        save.selectedAccessory === acc.id
+                          ? 'border-cyan-500 bg-[#1D4ED8] text-white'
+                          : 'border-[#CEE1F6] bg-[#F5FAFF] text-[#113054] dark:border-[#1B3763] dark:bg-[#08172E] dark:text-slate-200'
+                      }`}
+                    >
+                      {isBn ? acc.bn : acc.en}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
-            <div className="qs-surface p-6">
-              <h3 className="text-base font-extrabold text-[#081D38] dark:text-white">
-                {isBn ? 'ইনভেন্টরি ও গিয়ার আপগ্রেড' : 'Inventory & Gear Upgrades'}
-              </h3>
-              <div className="mt-4 space-y-3">
-                {QS_UPGRADES.map((up) => {
-                  const curLvl = save.upgrades[up.id];
-                  const maxed = curLvl >= up.maxLevel;
-                  const cost = up.baseCost * curLvl;
-                  const canAfford = save.noorPoints >= cost;
-                  return (
-                    <div
-                      key={up.id}
-                      className="flex items-center justify-between gap-3 rounded-2xl border border-[#D4E6F9] bg-[#F3F8FF] p-3.5 dark:border-[#1B3763] dark:bg-[#08172E]"
-                    >
-                      <div>
-                        <div className="flex items-center gap-1.5 text-sm font-bold text-[#081D38] dark:text-white">
-                          {up.id === 'lantern' && <Flame className="h-4 w-4 text-cyan-500" />}
-                          {up.id === 'boots' && <Wind className="h-4 w-4 text-emerald-500" />}
-                          {up.id === 'shield' && <Shield className="h-4 w-4 text-violet-500" />}
-                          <span>{isBn ? up.nameBn : up.nameEn}</span>
-                          <span className="text-xs text-[#0891B2] dark:text-cyan-300 tabular-nums">
-                            Lv {fmt(curLvl)}/{fmt(up.maxLevel)}
-                          </span>
+            {/* Right Card: Upgrades + Interconnected Story Chapters */}
+            <div className="space-y-6">
+              <div className="qs-surface p-6">
+                <h3 className="text-base font-extrabold text-[#081D38] dark:text-white">
+                  {isBn ? 'ইনভেন্টরি ও গিয়ার আপগ্রেড' : 'Inventory & Gear Upgrades'}
+                </h3>
+                <div className="mt-4 space-y-3">
+                  {QS_UPGRADES.map((up) => {
+                    const curLvl = save.upgrades[up.id];
+                    const maxed = curLvl >= up.maxLevel;
+                    const cost = up.baseCost * curLvl;
+                    const canAfford = save.noorPoints >= cost;
+                    return (
+                      <div
+                        key={up.id}
+                        className="flex items-center justify-between gap-3 rounded-2xl border border-[#D4E6F9] bg-[#F3F8FF] p-3.5 dark:border-[#1B3763] dark:bg-[#08172E]"
+                      >
+                        <div>
+                          <div className="flex items-center gap-1.5 text-sm font-bold text-[#081D38] dark:text-white">
+                            {up.id === 'lantern' && <Flame className="h-4 w-4 text-cyan-500" />}
+                            {up.id === 'boots' && <Wind className="h-4 w-4 text-emerald-500" />}
+                            {up.id === 'shield' && <Shield className="h-4 w-4 text-violet-500" />}
+                            <span>{isBn ? up.nameBn : up.nameEn}</span>
+                            <span className="text-xs text-[#0891B2] dark:text-cyan-300 tabular-nums">
+                              Lv {fmt(curLvl)}/{fmt(up.maxLevel)}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-xs text-[#4D6988] dark:text-[#9CB7D4]">
+                            {isBn ? up.descBn : up.descEn}
+                          </p>
                         </div>
-                        <p className="mt-0.5 text-xs text-[#4D6988] dark:text-[#9CB7D4]">
-                          {isBn ? up.descBn : up.descEn}
-                        </p>
+                        <button
+                          type="button"
+                          disabled={maxed || !canAfford}
+                          onClick={() => {
+                            gameSynth.play('win');
+                            updateAndSave((prev) => {
+                              const lv = prev.upgrades[up.id];
+                              const c = up.baseCost * lv;
+                              if (lv >= up.maxLevel || prev.noorPoints < c) return prev;
+                              return {
+                                ...prev,
+                                noorPoints: prev.noorPoints - c,
+                                upgrades: { ...prev.upgrades, [up.id]: lv + 1 },
+                              };
+                            });
+                          }}
+                          className={`min-h-[44px] shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold tabular-nums ${
+                            maxed
+                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
+                              : canAfford
+                                ? 'cursor-pointer bg-[#1D4ED8] text-white hover:bg-blue-600'
+                                : 'cursor-not-allowed bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-500'
+                          }`}
+                        >
+                          {maxed
+                            ? isBn
+                              ? 'সর্বোচ্চ'
+                              : 'Max'
+                            : `${fmt(cost)} ${isBn ? 'পয়েন্ট' : 'pts'}`}
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        disabled={maxed || !canAfford}
-                        onClick={() => {
-                          gameSynth.play('win');
-                          updateAndSave((prev) => {
-                            const lv = prev.upgrades[up.id];
-                            const c = up.baseCost * lv;
-                            if (lv >= up.maxLevel || prev.noorPoints < c) return prev;
-                            return {
-                              ...prev,
-                              noorPoints: prev.noorPoints - c,
-                              upgrades: { ...prev.upgrades, [up.id]: lv + 1 },
-                            };
-                          });
-                        }}
-                        className={`min-h-[44px] shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold tabular-nums ${
-                          maxed
-                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
-                            : canAfford
-                              ? 'cursor-pointer bg-[#1D4ED8] text-white hover:bg-blue-600'
-                              : 'cursor-not-allowed bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-500'
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Interconnected Story Universe Chapters */}
+              <div className="qs-surface p-6">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <BookOpen className="h-4 w-4 text-[#0891B2] dark:text-cyan-300" />
+                    <h3 className="text-base font-extrabold text-[#081D38] dark:text-white">
+                      {isBn ? 'চরিত্রগুলোর আন্তঃসংযুক্ত গল্প' : 'Interconnected Cast Storyline'}
+                    </h3>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-300">
+                    <Users className="h-3.5 w-3.5" />
+                    {fmt(save.alliesMet.length)}/{fmt(4)}
+                  </span>
+                </div>
+                <div className="mt-3 space-y-2.5">
+                  {INTERCONNECTED_STORY_CHAPTERS.map((ch) => {
+                    const unlocked = save.unlockedStoryBeats.includes(ch.id);
+                    return (
+                      <div
+                        key={ch.id}
+                        className={`rounded-2xl border p-3.5 ${
+                          unlocked
+                            ? 'border-emerald-400/50 bg-emerald-50/70 dark:border-emerald-500/40 dark:bg-emerald-950/25'
+                            : 'border-[#D4E6F9] bg-[#F3F8FF] dark:border-[#1B3763] dark:bg-[#08172E]'
                         }`}
                       >
-                        {maxed
-                          ? isBn
-                            ? 'সর্বোচ্চ'
-                            : 'Max'
-                          : `${fmt(cost)} ${isBn ? 'পয়েন্ট' : 'pts'}`}
-                      </button>
-                    </div>
-                  );
-                })}
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-[#081D38] dark:text-white">
+                            {isBn ? ch.titleBn : ch.titleEn}
+                          </span>
+                          <span className="text-[11px] font-bold text-[#0891B2] dark:text-cyan-300">
+                            {unlocked
+                              ? isBn
+                                ? 'উন্মুক্ত'
+                                : 'Unlocked'
+                              : isBn
+                                ? 'ভ্যালিতে সাক্ষাৎ করুন'
+                                : 'Meet allies in Valley'}
+                          </span>
+                        </div>
+                        <p className="mt-1 flex items-start gap-1.5 text-xs leading-relaxed text-[#355678] dark:text-[#A9C2DD]">
+                          <MessageSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-500" />
+                          <span>{isBn ? ch.dialogueBn : ch.dialogueEn}</span>
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>
@@ -872,6 +1268,46 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
                 <span>{save.musicEnabled ? 'ON' : 'OFF'}</span>
               </button>
 
+              <div className="rounded-2xl border border-[#D4E6F9] bg-[#F3F8FF] px-4 py-3 dark:border-[#1B3763] dark:bg-[#08172E]">
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => updateAndSave((p) => ({ ...p, voiceEnabled: !p.voiceEnabled }))}
+                    className="flex cursor-pointer items-center gap-2 text-xs font-bold"
+                  >
+                    <Mic className="h-4 w-4 text-[#0891B2] dark:text-cyan-400" />
+                    {isBn ? 'চরিত্রের ভয়েস ও সংলাপ' : 'Character Voice & Dialogue'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateAndSave((p) => ({ ...p, voiceEnabled: !p.voiceEnabled }))}
+                    className="cursor-pointer text-xs font-extrabold text-[#0891B2] dark:text-cyan-300"
+                  >
+                    {save.voiceEnabled ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+                <div className="mt-2 flex items-center gap-2">
+                  <span className="text-[11px] font-semibold text-[#4D6988] dark:text-[#9CB7D4]">
+                    {isBn ? 'ভলিউম' : 'Volume'}
+                  </span>
+                  <input
+                    type="range"
+                    min={0.1}
+                    max={1}
+                    step={0.05}
+                    value={save.voiceVolume}
+                    onChange={(e) =>
+                      updateAndSave((p) => ({ ...p, voiceVolume: Number(e.target.value) }))
+                    }
+                    className="h-1.5 flex-1 accent-cyan-500"
+                    aria-label="Character Voice Volume"
+                  />
+                  <span className="text-[11px] font-bold tabular-nums text-[#081D38] dark:text-white">
+                    {Math.round(save.voiceVolume * 100)}%
+                  </span>
+                </div>
+              </div>
+
               <button
                 type="button"
                 onClick={() => updateAndSave((p) => ({ ...p, showFps: !p.showFps }))}
@@ -933,8 +1369,8 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
             </div>
             <p className="mt-2 text-xs leading-relaxed text-[#355678] dark:text-[#A9C2DD]">
               {isBn
-                ? 'এই প্রোজেক্টটি React 18, TypeScript, Vite 5, Tailwind CSS 4, vite-plugin-pwa এবং Three.js WebGL2 দিয়ে নির্মিত—যেখানে Qalbe Salim-এর নিজস্ব ডায়েরি/নামাজ/কোরআন Vault সম্পূর্ণ আলাদা থাকে এবং Android WebView/PWA ব্যাক-বাটন ও ব্যাকগ্রাউন্ড পজ সমর্থন করে।'
-                : 'Verified codebase architecture: React 18 + TypeScript + Vite 5 + Tailwind CSS 4 + vite-plugin-pwa + Three.js WebGL2. All Qalbe Salim Quran/Namaz/Diary data stays isolated from QS World localStorage schema v3.'}
+                ? 'এই প্রোজেক্টটি React 18, TypeScript, Vite 5, Tailwind CSS 4, vite-plugin-pwa এবং Three.js WebGL2 দিয়ে নির্মিত—যেখানে Qalbe Salim-এর নিজস্ব ডায়েরি/নামাজ/কোরআন Vault সম্পূর্ণ আলাদা থাকে এবং Android WebView/PWA ব্যাক-বাটন ও ব্যাকগ্রাউন্ড পজ সমর্থন করে (সেভ স্কিমা v4)।'
+                : 'Verified codebase architecture: React 18 + TypeScript + Vite 5 + Tailwind CSS 4 + vite-plugin-pwa + Three.js WebGL2. All Qalbe Salim Quran/Namaz/Diary data stays isolated from QS World localStorage schema v4.'}
             </p>
           </div>
         </section>

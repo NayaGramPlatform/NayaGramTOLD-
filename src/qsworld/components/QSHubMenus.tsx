@@ -41,8 +41,10 @@ import {
 export type HubOverlayTab = 'none' | 'worlds' | 'characters' | 'quests' | 'settings';
 
 export const QS_ACCESSORIES: { id: AccessoryId; bn: string; en: string }[] = [
-  { id: 'satchel', bn: 'অভিযাত্রীর ঝোলা', en: 'Explorer Satchel' },
+  { id: 'climbing_hook', bn: 'ক্লাইম্বিং রোপ ও হুক', en: 'Climbing Hook' },
   { id: 'compass', bn: 'রিস্ট কম্পাস', en: 'Wrist Compass' },
+  { id: 'holo_visor', bn: 'হোলো-স্ক্যান ভাইজর', en: 'Holo-Visor' },
+  { id: 'satchel', bn: 'অভিযাত্রীর ঝোলা', en: 'Explorer Satchel' },
   { id: 'cape_clasp', bn: 'ধাতব ক্লোক ব্রোচ', en: 'Silver Clasp' },
   { id: 'none', bn: 'সাধারণ (কোনোটি নয়)', en: 'Minimalist' },
 ];
@@ -90,6 +92,8 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
         return save.adventureCompletions;
       case 'q_openworld_elders':
         return save.npcMet.length;
+      case 'q_cast_reunion':
+        return save.alliesMet.length;
       case 'q_racing_lap':
         return save.racesCompleted;
       case 'q_puzzle_master':
@@ -589,6 +593,20 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                   </span>
                   <span className={save.musicEnabled ? 'text-emerald-400' : 'text-slate-400'}>
                     {save.musicEnabled ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ voiceEnabled: !save.voiceEnabled })}
+                  className="flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border border-slate-700 bg-[#091B38] px-4 py-3 text-xs font-bold"
+                >
+                  <span className="flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-cyan-400" />
+                    {isBn ? 'চরিত্রের ভয়েস' : 'Character Voice'}
+                  </span>
+                  <span className={save.voiceEnabled ? 'text-emerald-400' : 'text-slate-400'}>
+                    {save.voiceEnabled ? 'ON' : 'OFF'}
                   </span>
                 </button>
 

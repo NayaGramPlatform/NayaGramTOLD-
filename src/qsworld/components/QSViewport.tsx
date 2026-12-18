@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   AdventureSavedRun,
+  CharacterAnimState,
+  CharacterExpression,
+  CharacterId,
   CreativeProp,
   CreativePropKind,
   GameModeId,
@@ -12,7 +15,10 @@ import {
 } from '../types';
 import { QS_CHARACTERS, QS_OUTFITS } from '../storage/gameSave';
 import { gameSynth } from '../audio/soundSynth';
+import { characterVoice } from '../audio/characterVoice';
 import { ADVENTURE_CHAPTERS, COSMOS_NODES, OASIS_NPCS } from '../data/worldContent';
+import { CHARACTER_STORIES } from '../data/characterUniverse';
+import { characterAssetPipeline } from '../three/characterAssetPipeline';
 import {
   animateCharacterRig,
   buildCharacterRig,
@@ -48,6 +54,9 @@ export interface VirtualInputState {
   moveX: number; // -1..1
   moveY: number; // -1..1
   jumpQueued: boolean;
+  crouching: boolean;
+  sprintHeld: boolean;
+  waveQueued: boolean;
   laneDelta: -1 | 0 | 1;
   placeQueued: boolean;
   puzzlePickQueued: number | null;
@@ -74,6 +83,7 @@ interface QSViewportProps {
   onAdventureVictory: (finalScore: number) => void;
   onInspectCosmos: (cosmosId: string) => void;
   onMeetNpc: (npcId: string) => void;
+  onMeetAlly: (allyId: CharacterId) => void;
   onRaceFinish: (lapTimeSec: number) => void;
   onPlaceCreativeProp: (prop: CreativeProp) => void;
 }
@@ -113,6 +123,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
   onAdventureVictory,
   onInspectCosmos,
   onMeetNpc,
+  onMeetAlly,
   onRaceFinish,
   onPlaceCreativeProp,
 }) => {
@@ -154,6 +165,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     onAdventureVictory,
     onInspectCosmos,
     onMeetNpc,
+    onMeetAlly,
     onRaceFinish,
     onPlaceCreativeProp,
   });
@@ -165,6 +177,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     onAdventureVictory,
     onInspectCosmos,
     onMeetNpc,
+    onMeetAlly,
     onRaceFinish,
     onPlaceCreativeProp,
   };
@@ -280,6 +293,12 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     let invulnTimer = 0;
     let landingPulse = 0;
     let interactPulse = 0;
+    let waveTimer = 0;
+    let pickupPulse = 0;
+    let celebrateTimer = 0;
+    let climbTimer = 0;
+    let currentAnimState: CharacterAnimState = 'idle';
+    let currentExpression: CharacterExpression = 'friendly';
     let hearts = 3;
     let maxHearts = 3;
     let sessionScore = 0;
@@ -321,17 +340,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     const collectedRelicIds = new Set<string>(saveRef.current.collectedRelicIds);
 
     const disposeObjectTree = (obj: THREE.Object3D) => {
-      obj.traverse((child) => {
-        const mesh = child as THREE.Mesh;
-        if (mesh.geometry) mesh.geometry.dispose();
-        if (mesh.material) {
-          if (Array.isArray(mesh.material)) {
-            mesh.material.forEach((m) => m.dispose());
-          } else {
-            mesh.material.dispose();
-          }
-        }
-      });
+      characterAssetPipeline.disposeObjectTree(obj);
     };
 
     const rebuildAvatar = () => {
@@ -349,7 +358,13 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         disposeObjectTree(glider);
       }
 
-      rig = buildCharacterRig(charProf, outfit, saveRef.current.selectedAccessory);
+      rig = buildCharacterRig(
+        charProf,
+        outfit,
+        saveRef.current.selectedAccessory,
+        saveRef.current.customization,
+        saveRef.current.graphics
+      );
       rig.root.visible = modeRef.current !== 'racing' && modeRef.current !== 'education';
       scene.add(rig.root);
 
@@ -434,6 +449,12 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       invulnTimer = 0;
       landingPulse = 0;
       interactPulse = 0;
+      waveTimer = 0;
+      pickupPulse = 0;
+      celebrateTimer = 0;
+      climbTimer = 0;
+      currentAnimState = 'idle';
+      currentExpression = 'friendly';
       actorX = 0;
       actorY = 0;
       actorZ = 0;
@@ -471,7 +492,13 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         scene.background = new THREE.Color(0x08223d);
         (scene.fog as THREE.FogExp2).color.setHex(0x08223d);
         (scene.fog as THREE.FogExp2).density = 0.0085;
-        openData = buildOpenWorldScene(worldScene, renderer, saveRef.current.collectedRelicIds);
+        openData = buildOpenWorldScene(
+          worldScene,
+          renderer,
+          saveRef.current.collectedRelicIds,
+          saveRef.current.selectedCharacter,
+          saveRef.current.graphics
+        );
         actorZ = 10;
         actorYaw = Math.PI;
       } else if (m === 'racing') {
@@ -518,7 +545,12 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         scene.background = new THREE.Color(0x0b1736);
         (scene.fog as THREE.FogExp2).color.setHex(0x0b1736);
         (scene.fog as THREE.FogExp2).density = 0.01;
-        mpData = buildMultiplayerPlazaScene(worldScene, renderer);
+        mpData = buildMultiplayerPlazaScene(
+          worldScene,
+          renderer,
+          saveRef.current.selectedCharacter,
+          saveRef.current.graphics
+        );
         actorZ = 2;
         actorYaw = 0;
       }
@@ -607,6 +639,10 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         if (modeRef.current === 'adventure') triggerLane(1);
       } else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
         if (modeRef.current === 'adventure') triggerJump();
+      } else if (e.code === 'KeyF') {
+        waveTimer = 1.6;
+        currentExpression = 'happy';
+        gameSynth.play('ui');
       } else if (e.code === 'KeyE') {
         if (modeRef.current === 'creative') triggerCreativePlace();
       } else if (modeRef.current === 'puzzle') {
@@ -755,6 +791,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     let backgroundPaused = false;
     let lastHudEmit = 0;
     let lastNearestNpc = '';
+    let lastNearestAlly = '';
     let firstFrameSignaled = false;
     let fpsFrames = 0;
     let fpsLastSample = lastTickMs;
@@ -839,6 +876,8 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         adventureOrbTarget: ADV_ORB_TARGET,
         openRelicsCollected: collectedRelicIds.size,
         openRelicsTotal: 6,
+        animState: currentAnimState,
+        expression: currentExpression,
         chapterBn: ADVENTURE_CHAPTERS[chapterIdx].bn,
         chapterEn: ADVENTURE_CHAPTERS[chapterIdx].en,
         objectiveBn,
@@ -895,6 +934,11 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           handlePuzzlePick(vIn.puzzlePickQueued);
           vIn.puzzlePickQueued = null;
         }
+        if (vIn.waveQueued) {
+          waveTimer = 1.6;
+          currentExpression = 'happy';
+          vIn.waveQueued = false;
+        }
         if (vIn.puzzleReplayQueued) {
           vIn.puzzleReplayQueued = false;
           if (activeMode === 'puzzle' && !victory) {
@@ -906,11 +950,20 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
       if (landingPulse > 0) landingPulse = Math.max(0, landingPulse - dt * 3.4);
       if (interactPulse > 0) interactPulse = Math.max(0, interactPulse - dt * 1.4);
+      if (waveTimer > 0) waveTimer = Math.max(0, waveTimer - dt);
+      if (pickupPulse > 0) pickupPulse = Math.max(0, pickupPulse - dt * 2.2);
+      if (celebrateTimer > 0) celebrateTimer = Math.max(0, celebrateTimer - dt);
+      if (climbTimer > 0) climbTimer = Math.max(0, climbTimer - dt);
+
+      const isCrouching = Boolean(keys['KeyC'] || keys['ShiftRight'] || vIn.crouching);
+      const isSprinting = Boolean(keys['ShiftLeft'] || vIn.sprintHeld);
 
       // 1. ADVENTURE WORLD (First Playable Campaign World)
       if (activeMode === 'adventure' && advData && rig) {
         const activeRun = !trapped && !victory && !pausedRef.current;
-        const speed = activeRun ? advSpeed * (1 + Math.min(0.45, advDistance / 420)) : 0;
+        const speed = activeRun
+          ? advSpeed * (1 + Math.min(0.45, advDistance / 420)) * (isSprinting ? 1.22 : 1)
+          : 0;
 
         advDistance += speed * dt;
         advData.trackTex.offset.y -= dt * speed * 0.16;
@@ -924,9 +977,14 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           if (gate.group.visible) {
             gate.group.position.z = -(gate.triggerDistance - advDistance);
             gate.ring.rotation.z = Math.sin(elapsed * 2 + gate.index) * 0.08;
+            if (!gate.triggered && Math.abs(advDistance - gate.triggerDistance) < 5) {
+              climbTimer = Math.max(climbTimer, 0.35);
+            }
             if (!gate.triggered && advDistance >= gate.triggerDistance) {
               gate.triggered = true;
               interactPulse = 1;
+              celebrateTimer = 1.4;
+              currentExpression = 'happy';
               if (gate.kind === 'checkpoint') {
                 advCheckpoint = gate.index;
                 sessionScore += 40;
@@ -946,6 +1004,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
               } else {
                 victory = true;
                 sessionScore += 150;
+                celebrateTimer = 4.0;
                 gameSynth.play('win');
                 activePrompt.bn = 'অভিনন্দন! আপনি শান্তির তোরণে পৌঁছে অ্যাডভেঞ্চার জয় করেছেন!';
                 activePrompt.en = 'Victory! You crossed the Sanctuary Gate!';
@@ -987,6 +1046,8 @@ export const QSViewport: React.FC<QSViewportProps> = ({
               sessionScore += 15;
               advOrbsInRun++;
               combo++;
+              pickupPulse = 0.85;
+              currentExpression = 'happy';
               gameSynth.play('collect');
               callbacksRef.current.onCollectPoints(15, 'orb');
             }
@@ -1006,6 +1067,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
               hearts = Math.max(0, hearts - 1);
               combo = 0;
               invulnTimer = 1.25;
+              currentExpression = 'surprised';
               gameSynth.play('trap');
               if (hearts <= 0) {
                 trapped = true;
@@ -1018,14 +1080,48 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         rig.root.rotation.y = Math.PI;
         rig.shieldRing.visible = invulnTimer > 0 || hearts > 1;
         const lean = THREE.MathUtils.clamp((prevX - actorX) * 10, -1, 1);
+
+        currentAnimState = victory || celebrateTimer > 0
+          ? 'celebrate'
+          : waveTimer > 0
+            ? 'wave'
+            : actorY > 0.08
+              ? 'jump'
+              : landingPulse > 0.25
+                ? 'land'
+                : isCrouching
+                  ? 'crouch'
+                  : climbTimer > 0
+                    ? 'climb'
+                    : pickupPulse > 0.25
+                      ? 'pickup'
+                      : Math.abs(lean) > 0.3
+                        ? 'turn'
+                        : activeRun && (isSprinting || advDistance > 120)
+                          ? 'sprint'
+                          : activeRun
+                            ? 'run'
+                            : 'idle';
+
+        if (!victory && invulnTimer <= 0 && combo === 0 && activeRun) {
+          currentExpression = 'focused';
+        }
+
         animateCharacterRig(
           rig,
           elapsed,
-          activeRun ? 1.15 : 0,
+          activeRun ? (isSprinting ? 1.5 : 1.15) : 0,
           actorY > 0.08,
           lean,
           curSave.reducedMotion,
-          { landingPulse, interactPulse }
+          {
+            landingPulse,
+            interactPulse,
+            animState: currentAnimState,
+            expression: currentExpression,
+            lipSyncWeight: characterVoice.getLipSyncWeight(),
+            dt,
+          }
         );
 
         const camDist = curSave.cameraMode === 'wide' ? 10.5 : curSave.cameraMode === 'cinematic' ? 6.8 : 7.8;
@@ -1037,7 +1133,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         emitHud(wallElapsed, activeRun ? speed * 3.2 : 0);
       }
 
-      // 2. EXPLORATION WORLD
+      // 2. EXPLORATION WORLD (Noor Valley + 6 Relics + 4 Elders + 5 Main Cast Companions)
       else if (activeMode === 'openworld' && openData && rig) {
         let inX = 0;
         let inZ = 0;
@@ -1056,7 +1152,8 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           inX /= len;
           inZ /= len;
         }
-        const moveSpd = 9.2 * speedMult;
+        const postureMult = isCrouching ? 0.6 : isSprinting ? 1.38 : 1.0;
+        const moveSpd = 9.2 * speedMult * postureMult;
         actorX = THREE.MathUtils.clamp(actorX + inX * moveSpd * dt, -52, 52);
         actorZ = THREE.MathUtils.clamp(actorZ + inZ * moveSpd * dt, -42, 48);
 
@@ -1069,24 +1166,53 @@ export const QSViewport: React.FC<QSViewportProps> = ({
             landingPulse = 1;
           }
         }
+        let yawDelta = 0;
         if (len > 0.05) {
           const targetYaw = Math.atan2(inX, inZ);
           let diff = targetYaw - actorYaw;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
+          yawDelta = diff;
           actorYaw += diff * Math.min(1, dt * 10);
         }
+
+        currentAnimState = waveTimer > 0
+          ? 'wave'
+          : actorY > 0.08
+            ? 'jump'
+            : landingPulse > 0.25
+              ? 'land'
+              : isCrouching
+                ? 'crouch'
+                : pickupPulse > 0.25
+                  ? 'pickup'
+                  : interactPulse > 0.25
+                    ? 'interact'
+                    : len > 0.1
+                      ? isSprinting
+                        ? 'sprint'
+                        : len > 0.72
+                          ? 'run'
+                          : 'walk'
+                      : 'idle';
 
         rig.root.position.set(actorX, actorY, actorZ);
         rig.root.rotation.y = actorYaw;
         animateCharacterRig(
           rig,
           elapsed,
-          Math.min(1, len),
+          len > 0.08 ? Math.min(1.5, len * (isSprinting ? 1.45 : 1)) : 0,
           actorY > 0.08,
-          0,
+          THREE.MathUtils.clamp(yawDelta, -1, 1),
           curSave.reducedMotion,
-          { landingPulse, interactPulse }
+          {
+            landingPulse,
+            interactPulse,
+            animState: currentAnimState,
+            expression: currentExpression,
+            lipSyncWeight: characterVoice.getLipSyncWeight(),
+            dt,
+          }
         );
 
         for (const rItem of openData.relics) {
@@ -1096,7 +1222,9 @@ export const QSViewport: React.FC<QSViewportProps> = ({
               collectedRelicIds.add(rItem.id);
               rItem.group.visible = false;
               sessionScore += 45;
+              pickupPulse = 1;
               interactPulse = 1;
+              currentExpression = 'happy';
               gameSynth.play('collect');
               callbacksRef.current.onCollectPoints(45, 'relic');
               callbacksRef.current.onCollectRelicId(rItem.id);
@@ -1119,17 +1247,81 @@ export const QSViewport: React.FC<QSViewportProps> = ({
             }
             if (lastNearestNpc !== n.id) {
               interactPulse = 1;
+              currentExpression = 'thoughtful';
               callbacksRef.current.onMeetNpc(n.id);
               gameSynth.play('puzzle');
             }
             break;
           }
         }
-        if (!nearNpcId && collectedRelicIds.size === 6 && saveRef.current.npcMet.length >= 4 && !victory) {
+        lastNearestNpc = nearNpcId;
+
+        // 5 Main Cast Companions in Noor Valley
+        let nearAllyId = '';
+        openData.allyGroups.forEach((ally, idx) => {
+          ally.ring.rotation.z = -elapsed * 0.9;
+          const d = Math.hypot(ally.rig.root.position.x - actorX, ally.rig.root.position.z - actorZ);
+          const isNear = d < 3.8;
+          if (isNear && !nearNpcId) {
+            nearAllyId = ally.id;
+            const story = CHARACTER_STORIES[ally.id];
+            activePrompt.bn = story.companionReplyBn;
+            activePrompt.en = story.companionReplyEn;
+            // Face the player kindly when nearby
+            const toPlayer = Math.atan2(
+              actorX - ally.rig.root.position.x,
+              actorZ - ally.rig.root.position.z
+            );
+            ally.rig.root.rotation.y = THREE.MathUtils.lerp(ally.rig.root.rotation.y, toPlayer, 0.12);
+
+            if (lastNearestAlly !== ally.id) {
+              interactPulse = 1;
+              waveTimer = 1.4;
+              currentExpression = 'friendly';
+              const allyProf = QS_CHARACTERS.find((c) => c.id === ally.id);
+              if (allyProf) {
+                characterVoice.speak(
+                  allyProf,
+                  curSave.language === 'bn' ? story.greetingBn : story.greetingEn,
+                  {
+                    enabled: curSave.voiceEnabled,
+                    volume: curSave.voiceVolume,
+                    lang: curSave.language,
+                  }
+                );
+              }
+              callbacksRef.current.onMeetAlly(ally.id);
+              gameSynth.play('puzzle');
+            }
+          }
+          animateCharacterRig(
+            ally.rig,
+            elapsed + idx * 0.9,
+            0,
+            false,
+            0,
+            curSave.reducedMotion,
+            {
+              animState: isNear ? 'wave' : 'idle',
+              expression: isNear ? 'happy' : 'friendly',
+              lipSyncWeight: isNear ? characterVoice.getLipSyncWeight() : 0,
+              dt,
+            }
+          );
+        });
+        lastNearestAlly = nearAllyId;
+
+        if (
+          !nearNpcId &&
+          !nearAllyId &&
+          collectedRelicIds.size === 6 &&
+          saveRef.current.npcMet.length >= 4 &&
+          !victory
+        ) {
           victory = true;
+          celebrateTimer = 4;
           gameSynth.play('win');
         }
-        lastNearestNpc = nearNpcId;
 
         const cDist = curSave.cameraMode === 'wide' ? 14 : 9.6;
         const cHeight = curSave.cameraMode === 'wide' ? 8.5 : 5.4;
@@ -1137,7 +1329,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         _camLook.set(actorX, 1.4, actorZ - 2);
         camera.position.lerp(_camTarget, 1 - Math.exp(-6.5 * rawDt));
         camera.lookAt(_camLook);
-        emitHud(wallElapsed, len * 18);
+        emitHud(wallElapsed, len * 18 * postureMult);
       }
 
       // 3. RACING WORLD (with 3 AI Hover-Glider Rivals)
@@ -1195,7 +1387,8 @@ export const QSViewport: React.FC<QSViewportProps> = ({
 
           for (const pad of raceData.boostPads) {
             if (Math.hypot(pad.x - gx, pad.z - gz) < 3.4 && boostTimer <= 0.1) {
-              boostTimer = 1.9;
+              // Zayn's specialty + character boostBonusSec extends nitro pad boost duration
+              boostTimer = 1.9 + charProf.boostBonusSec;
               sessionScore += 25;
               gameSynth.play('boost');
               callbacksRef.current.onCollectPoints(25, 'orb');
@@ -1236,11 +1429,12 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         emitHud(wallElapsed, pausedRef.current ? 0 : raceAngularSpeed * 220);
       }
 
-      // 4. PUZZLE WORLD
+      // 4. PUZZLE WORLD (Aira's puzzleBonusSec gives clearer crystal reveal timing)
       else if (activeMode === 'puzzle' && puzzleData && rig) {
+        const slotDur = 0.78 + charProf.puzzleBonusSec;
         if (puzzleShowing && !pausedRef.current) {
           puzzleRevealTimer += dt;
-          const slot = Math.floor(puzzleRevealTimer / 0.78);
+          const slot = Math.floor(puzzleRevealTimer / slotDur);
           for (const p of puzzleData.pillars) {
             const mat = p.crystal.material as THREE.MeshStandardMaterial;
             mat.emissiveIntensity = 0.25;
@@ -1249,7 +1443,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           }
           if (slot < puzzleSequence.length) {
             const activePillar = puzzleSequence[slot];
-            const subPhase = (puzzleRevealTimer % 0.78) / 0.78;
+            const subPhase = (puzzleRevealTimer % slotDur) / slotDur;
             if (subPhase < 0.68) {
               const p = puzzleData.pillars[activePillar];
               (p.crystal.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.65;
@@ -1273,9 +1467,24 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         const pMat = puzzleData.portalCore.material as THREE.MeshStandardMaterial;
         pMat.emissiveIntensity = victory ? 1.7 : 0.45;
 
+        currentAnimState = victory
+          ? 'celebrate'
+          : waveTimer > 0
+            ? 'wave'
+            : interactPulse > 0.25
+              ? 'interact'
+              : puzzleShowing
+                ? 'idle'
+                : 'interact';
         rig.root.position.set(0, 0, 7);
         rig.root.rotation.y = Math.PI;
-        animateCharacterRig(rig, elapsed, 0, false, 0, curSave.reducedMotion, { interactPulse });
+        animateCharacterRig(rig, elapsed, 0, false, 0, curSave.reducedMotion, {
+          interactPulse,
+          animState: currentAnimState,
+          expression: victory ? 'happy' : puzzleShowing ? 'curious' : 'thoughtful',
+          lipSyncWeight: characterVoice.getLipSyncWeight(),
+          dt,
+        });
 
         _camTarget.set(
           Math.sin(eduAzimuth) * 14.5,
@@ -1328,16 +1537,41 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           actorYaw += diff * Math.min(1, dt * 10);
         }
 
+        currentAnimState = waveTimer > 0
+          ? 'wave'
+          : actorY > 0.08
+            ? 'jump'
+            : landingPulse > 0.25
+              ? 'land'
+              : isCrouching
+                ? 'crouch'
+                : interactPulse > 0.25
+                  ? 'interact'
+                  : len > 0.1
+                    ? isSprinting
+                      ? 'sprint'
+                      : len > 0.72
+                        ? 'run'
+                        : 'walk'
+                    : 'idle';
+
         rig.root.position.set(actorX, actorY, actorZ);
         rig.root.rotation.y = actorYaw;
         animateCharacterRig(
           rig,
           elapsed,
-          Math.min(1, len),
+          len > 0.08 ? Math.min(1.5, len * (isSprinting ? 1.45 : 1)) : 0,
           actorY > 0.08,
           0,
           curSave.reducedMotion,
-          { landingPulse, interactPulse }
+          {
+            landingPulse,
+            interactPulse,
+            animState: currentAnimState,
+            expression: interactPulse > 0.2 ? 'happy' : 'friendly',
+            lipSyncWeight: characterVoice.getLipSyncWeight(),
+            dt,
+          }
         );
 
         creativeData.cursorGroup.position.set(
@@ -1401,10 +1635,20 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           b.position.y = 2.2 + Math.sin(elapsed * 2 + b.position.x) * 0.16;
         }
         const showCompanion = companionRef.current;
+        currentAnimState =
+          waveTimer > 0
+            ? 'wave'
+            : showCompanion && interactPulse > 0.25
+              ? 'celebrate'
+              : 'idle';
         rig.root.position.set(showCompanion ? -1.4 : 0, 0, 2);
         rig.root.rotation.y = Math.sin(elapsed * 0.4) * 0.25;
         animateCharacterRig(rig, elapsed, 0, false, 0, curSave.reducedMotion, {
           interactPulse: showCompanion ? 0.55 : 0,
+          animState: currentAnimState,
+          expression: 'friendly',
+          lipSyncWeight: characterVoice.getLipSyncWeight(),
+          dt,
         });
 
         mpData.companionRig.root.visible = showCompanion;
@@ -1413,6 +1657,9 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           mpData.companionRig.root.rotation.y = -0.35 + Math.cos(elapsed * 0.5) * 0.15;
           animateCharacterRig(mpData.companionRig, elapsed + 1.2, 0, false, 0, curSave.reducedMotion, {
             interactPulse: 0.45,
+            animState: 'wave',
+            expression: 'happy',
+            dt,
           });
         }
 
@@ -1517,7 +1764,16 @@ export const QSViewport: React.FC<QSViewportProps> = ({
 
   useEffect(() => {
     sceneControlRef.current?.rebuildAvatar();
-  }, [save.selectedCharacter, save.selectedOutfit, save.selectedAccessory]);
+    if (modeRef.current === 'openworld' || modeRef.current === 'multiplayer') {
+      sceneControlRef.current?.rebuildWorld(modeRef.current, false);
+    }
+  }, [
+    save.selectedCharacter,
+    save.selectedOutfit,
+    save.selectedAccessory,
+    save.customization,
+    save.graphics,
+  ]);
 
   useEffect(() => {
     sceneControlRef.current?.applyGraphics(save.graphics);

@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 import { COSMOS_NODES, OASIS_NPCS } from '../data/worldContent';
-import { CreativeProp, CreativePropKind } from '../types';
-import { QS_CHARACTERS, QS_OUTFITS } from '../storage/gameSave';
+import { CHARACTER_STORIES } from '../data/characterUniverse';
+import { CharacterId, CreativeProp, CreativePropKind, GraphicsQuality } from '../types';
+import {
+  getDefaultCustomizationForCharacter,
+  QS_CHARACTERS,
+  QS_OUTFITS,
+} from '../storage/gameSave';
 import { buildCharacterRig, buildHoverGlider, CharacterRig } from './characterBuilder';
 import { createGeometricTileTexture, createTrackTexture } from './materials';
 
@@ -26,6 +31,7 @@ export interface AdventureWorldObjects {
 export interface OpenWorldObjects {
   relics: { id: string; group: THREE.Group }[];
   npcGroups: { id: string; nameBn: string; nameEn: string; group: THREE.Group; ring: THREE.Mesh }[];
+  allyGroups: { id: CharacterId; rig: CharacterRig; ring: THREE.Mesh }[];
 }
 
 export interface RacingRival {
@@ -345,7 +351,9 @@ export function buildAdventureScene(
 export function buildOpenWorldScene(
   scene: THREE.Scene,
   renderer: THREE.WebGLRenderer,
-  alreadyCollectedIds: string[] = []
+  alreadyCollectedIds: string[] = [],
+  activeCharacterId: CharacterId = 'rayan',
+  graphics: GraphicsQuality = 'medium'
 ): OpenWorldObjects {
   const groundTex = createGeometricTileTexture(renderer, '#0A2838', '#10B981', '#38BDF8', 24, 24);
   const terrain = new THREE.Mesh(
@@ -480,7 +488,51 @@ export function buildOpenWorldScene(
     relics.push({ id: relicId, group: rg });
   });
 
-  return { relics, npcGroups };
+  // Spawn the 4 fellow Main Characters (Rayan, Aira, Zayn, Mira, Sami) as animated 3D allies in Noor Valley
+  const allyGroups: OpenWorldObjects['allyGroups'] = [];
+  for (const allyChar of QS_CHARACTERS) {
+    if (allyChar.id === activeCharacterId) continue;
+    const story = CHARACTER_STORIES[allyChar.id];
+    const allyOutfit = QS_OUTFITS.find((o) => o.id === allyChar.defaultOutfit) ?? QS_OUTFITS[0];
+    const allyRig = buildCharacterRig(
+      allyChar,
+      allyOutfit,
+      allyChar.defaultAccessory,
+      getDefaultCustomizationForCharacter(allyChar.id),
+      graphics
+    );
+    allyRig.root.position.set(story.oasisSpot.x, 0, story.oasisSpot.z);
+    allyRig.root.rotation.y = Math.atan2(-story.oasisSpot.x, 4 - story.oasisSpot.z);
+
+    const marker = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.16, 0),
+      new THREE.MeshStandardMaterial({
+        color: allyOutfit.accent,
+        emissive: allyOutfit.accent,
+        emissiveIntensity: 1.0,
+      })
+    );
+    marker.position.y = 2.35;
+    allyRig.root.add(marker);
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(1.15, 1.32, 28),
+      new THREE.MeshBasicMaterial({
+        color: allyOutfit.accent,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.72,
+      })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.045;
+    allyRig.root.add(ring);
+
+    scene.add(allyRig.root);
+    allyGroups.push({ id: allyChar.id, rig: allyRig, ring });
+  }
+
+  return { relics, npcGroups, allyGroups };
 }
 
 export function buildRacingScene(
@@ -996,7 +1048,9 @@ export function buildEducationScene(
 
 export function buildMultiplayerPlazaScene(
   scene: THREE.Scene,
-  renderer: THREE.WebGLRenderer
+  renderer: THREE.WebGLRenderer,
+  activeCharacterId: CharacterId = 'rayan',
+  graphics: GraphicsQuality = 'medium'
 ): MultiplayerWorldObjects {
   const tileTex = createGeometricTileTexture(renderer, '#0D1E42', '#38BDF8', '#A78BFA', 18, 18);
   const floor = new THREE.Mesh(
@@ -1037,8 +1091,18 @@ export function buildMultiplayerPlazaScene(
     beacons.push(crystal);
   }
 
-  // Local Co-Op Companion Avatar standing on side pad (for local staging preview)
-  const companionRig = buildCharacterRig(QS_CHARACTERS[1], QS_OUTFITS[1], 'compass');
+  // Local Co-Op Companion Avatar standing on side pad (selects a cast partner distinct from active hero)
+  const partnerChar =
+    QS_CHARACTERS.find((c) => c.id !== activeCharacterId) ?? QS_CHARACTERS[1];
+  const partnerOutfit =
+    QS_OUTFITS.find((o) => o.id === partnerChar.defaultOutfit) ?? QS_OUTFITS[1];
+  const companionRig = buildCharacterRig(
+    partnerChar,
+    partnerOutfit,
+    partnerChar.defaultAccessory,
+    getDefaultCustomizationForCharacter(partnerChar.id),
+    graphics
+  );
   companionRig.root.position.set(2.4, 0, 2);
   companionRig.root.rotation.y = -0.35;
   companionRig.root.visible = false;
