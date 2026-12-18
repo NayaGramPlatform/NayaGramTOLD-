@@ -100,15 +100,45 @@ class _QSWorldPlayScreenState extends State<QSWorldPlayScreen> {
   }
 }
 
+// Helper: 3D Perspective Projection along horizon track (z: 0.0 horizon -> 1.0 camera)
+double _perspectiveX(double width, double laneNorm, double z) {
+  final center = width * 0.5;
+  final halfRoadWidth = width * (0.09 + 0.41 * z);
+  final laneOffset = (laneNorm - 1.0) * 0.68; // -0.68, 0, +0.68
+  return center + laneOffset * halfRoadWidth;
+}
+
+double _perspectiveY(double height, double z) {
+  final horizonY = height * 0.22;
+  return horizonY + (height - horizonY) * (z * z * 0.55 + z * 0.45);
+}
+
 // ============================================================================
-// 1. ADVENTURE WORLD (3-Lane Action Runner + Shield Boost + Traps + Checkpoints)
+// 1. ADVENTURE WORLD (3D-Perspective Runner + Combo + Particles + Checkpoints)
 // ============================================================================
 class _RunnerEntity {
   double lane; // 0, 1, 2
-  double y; // 0.0 top -> 1.0 bottom
+  double z; // 0.0 horizon -> 1.0 foreground
   final String kind; // 'orb' | 'relic' | 'trap' | 'heart'
   bool collected = false;
-  _RunnerEntity({required this.lane, required this.y, required this.kind});
+  _RunnerEntity({required this.lane, required this.z, required this.kind});
+}
+
+class _BurstParticle {
+  double x;
+  double y;
+  double vx;
+  double vy;
+  double life;
+  final Color color;
+  _BurstParticle({
+    required this.x,
+    required this.y,
+    required this.vx,
+    required this.vy,
+    required this.life,
+    required this.color,
+  });
 }
 
 class _AdventureRunnerGame extends StatefulWidget {
@@ -123,12 +153,13 @@ class _AdventureRunnerGameState extends State<_AdventureRunnerGame> with SingleT
   late final AnimationController _ticker;
   final math.Random _rng = math.Random();
 
-  int _playerLane = 1; // 0, 1, 2
+  int _playerLane = 1;
   int _hearts = 3;
   int _maxHearts = 3;
   int _score = 0;
   int _orbs = 0;
-  double _progress = 0.0; // 0 -> 1.0 (3 checkpoints at 0.33, 0.66, 1.0)
+  int _combo = 0;
+  double _progress = 0.0;
   double _boostRemaining = 0.0;
   double _invulnTimer = 0.0;
   double _spawnTimer = 0.0;
@@ -137,6 +168,7 @@ class _AdventureRunnerGameState extends State<_AdventureRunnerGame> with SingleT
   bool _gameOver = false;
   bool _victory = false;
   final List<_RunnerEntity> _entities = [];
+  final List<_BurstParticle> _particles = [];
   DateTime _lastFrame = DateTime.now();
 
   @override
@@ -155,6 +187,7 @@ class _AdventureRunnerGameState extends State<_AdventureRunnerGame> with SingleT
     _playerLane = 1;
     _score = 0;
     _orbs = 0;
+    _combo = 0;
     _progress = 0.0;
     _boostRemaining = 0.0;
     _invulnTimer = 0.0;
@@ -163,7 +196,22 @@ class _AdventureRunnerGameState extends State<_AdventureRunnerGame> with SingleT
     _gameOver = false;
     _victory = false;
     _entities.clear();
+    _particles.clear();
     _lastFrame = DateTime.now();
+  }
+
+  void _spawnBurst(double laneNorm, double z, Color color) {
+    for (int i = 0; i < 8; i++) {
+      final angle = (i / 8.0) * math.pi * 2;
+      _particles.add(_BurstParticle(
+        x: laneNorm,
+        y: z,
+        vx: math.cos(angle) * 0.45,
+        vy: math.sin(angle) * 0.35 - 0.15,
+        life: 0.45,
+        color: color,
+      ));
+    }
   }
 
   void _onTick() {
@@ -174,45 +222,47 @@ class _AdventureRunnerGameState extends State<_AdventureRunnerGame> with SingleT
 
     final save = QSWorldGameService.saveNotifier.value;
     final bootMult = 1.0 + (save.bootsLevel - 1) * 0.06;
-    final speedBase = (0.48 * widget.character.speedMult * bootMult) + (_progress * 0.22);
+    final speedBase = (0.46 * widget.character.speedMult * bootMult) + (_progress * 0.24);
     final speed = _boostRemaining > 0 ? speedBase * 1.48 : speedBase;
 
     if (_boostRemaining > 0) _boostRemaining = (_boostRemaining - dt).clamp(0.0, 10.0);
     if (_invulnTimer > 0) _invulnTimer = (_invulnTimer - dt).clamp(0.0, 5.0);
 
-    _roadOffset = (_roadOffset + speed * dt * 2.5) % 1.0;
-    _progress = (_progress + dt * 0.032).clamp(0.0, 1.0); // ~31 sec run to gate
+    _roadOffset = (_roadOffset + speed * dt * 2.4) % 1.0;
+    _progress = (_progress + dt * 0.030).clamp(0.0, 1.0);
 
     _spawnTimer -= dt;
     if (_spawnTimer <= 0) {
-      _spawnTimer = _rng.nextDouble() * 0.38 + 0.42;
+      _spawnTimer = _rng.nextDouble() * 0.34 + 0.38;
       final lane = _rng.nextInt(3).toDouble();
       final roll = _rng.nextDouble();
       String kind = 'orb';
-      if (roll < 0.30) {
+      if (roll < 0.28) {
         kind = 'trap';
       } else if (roll < 0.36) {
         kind = 'relic';
-      } else if (roll < 0.39 && _hearts < _maxHearts) {
+      } else if (roll < 0.40 && _hearts < _maxHearts) {
         kind = 'heart';
       }
-      _entities.add(_RunnerEntity(lane: lane, y: -0.08, kind: kind));
+      _entities.add(_RunnerEntity(lane: lane, z: 0.02, kind: kind));
     }
 
-    final magnetRange = 0.07 * widget.character.magnetMult * (1.0 + (save.lanternLevel - 1) * 0.12);
+    final magnetRange = 0.08 * widget.character.magnetMult * (1.0 + (save.lanternLevel - 1) * 0.12);
     for (final e in _entities) {
-      e.y += speed * dt;
+      e.z += speed * dt;
       if (e.collected) continue;
-      final dy = (e.y - 0.80).abs();
+      final dz = (e.z - 0.85).abs();
       final laneDist = (e.lane - _playerLane).abs();
-      final hitRange = e.kind == 'trap' ? 0.065 : (0.07 + magnetRange * 0.35);
+      final hitRange = e.kind == 'trap' ? 0.068 : (0.078 + magnetRange * 0.38);
 
-      if (dy < hitRange && (laneDist < 0.45 || (e.kind != 'trap' && laneDist <= 1.05 && magnetRange > 0.095))) {
+      if (dz < hitRange && (laneDist < 0.45 || (e.kind != 'trap' && laneDist <= 1.05 && magnetRange > 0.10))) {
         e.collected = true;
         if (e.kind == 'trap') {
           if (_invulnTimer <= 0 && _boostRemaining <= 0) {
             _hearts -= 1;
+            _combo = 0;
             _invulnTimer = 1.2;
+            _spawnBurst(e.lane, e.z, const Color(0xFFF43F5E));
             QalbeNativeBridge.vibrate('warning');
             if (_hearts <= 0) {
               _gameOver = true;
@@ -221,24 +271,38 @@ class _AdventureRunnerGameState extends State<_AdventureRunnerGame> with SingleT
           }
         } else if (e.kind == 'heart') {
           _hearts = (_hearts + 1).clamp(1, _maxHearts);
+          _spawnBurst(e.lane, e.z, const Color(0xFF10B981));
           QalbeNativeBridge.playSound('success');
         } else if (e.kind == 'relic') {
           _orbs += 3;
-          _score += (45 * widget.character.scoreMult).round();
+          _combo += 1;
+          final mult = 1 + (_combo ~/ 5).clamp(0, 3);
+          _score += (45 * widget.character.scoreMult * mult).round();
+          _spawnBurst(e.lane, e.z, const Color(0xFFF59E0B));
           QalbeNativeBridge.playSound('success');
           QalbeNativeBridge.vibrate('click');
         } else {
           _orbs += 1;
-          _score += (15 * widget.character.scoreMult).round();
+          _combo += 1;
+          final mult = 1 + (_combo ~/ 5).clamp(0, 3);
+          _score += (15 * widget.character.scoreMult * mult).round();
+          _spawnBurst(e.lane, e.z, const Color(0xFF22D3EE));
           QalbeNativeBridge.playSound('click');
         }
       }
     }
-    _entities.removeWhere((e) => e.y > 1.12 || e.collected);
+    _entities.removeWhere((e) => e.z > 1.12 || e.collected);
+
+    for (final p in _particles) {
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+    _particles.removeWhere((p) => p.life <= 0);
 
     if (_progress >= 1.0 && !_gameOver) {
       _victory = true;
-      _score += 120;
+      _score += 140;
       QalbeNativeBridge.playSound('success');
       QalbeNativeBridge.vibrate('success');
       _commitRunReward(completed: true);
@@ -290,10 +354,10 @@ class _AdventureRunnerGameState extends State<_AdventureRunnerGame> with SingleT
         : _progress < 0.66
             ? (isBn ? 'অধ্যায় ২ · নূর সেতু' : 'Stage 2 · Light Bridge')
             : (isBn ? 'অধ্যায় ৩ · শান্তির তোরণ' : 'Stage 3 · Sanctuary Gate');
+    final comboMult = 1 + (_combo ~/ 5).clamp(0, 3);
 
     return Column(
       children: [
-        // Top HUD Strip
         Container(
           margin: const EdgeInsets.fromLTRB(14, 6, 14, 8),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -307,9 +371,27 @@ class _AdventureRunnerGameState extends State<_AdventureRunnerGame> with SingleT
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      stageLabel,
-                      style: qalbeBnStyle(color: const Color(0xFFA5F3FC), fontSize: 11.2, fontWeight: FontWeight.w800),
+                    Row(
+                      children: [
+                        Text(
+                          stageLabel,
+                          style: qalbeBnStyle(color: const Color(0xFFA5F3FC), fontSize: 11.2, fontWeight: FontWeight.w800),
+                        ),
+                        if (comboMult > 1) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: QalbePalette.softGold,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              'x${toBnDigits(comboMult)}',
+                              style: qalbeBnStyle(color: Colors.black, fontSize: 10.5, fontWeight: FontWeight.w900),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -332,7 +414,7 @@ class _AdventureRunnerGameState extends State<_AdventureRunnerGame> with SingleT
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               IconButton(
                 visualDensity: VisualDensity.compact,
                 icon: Icon(_paused ? Icons.play_arrow_rounded : Icons.pause_rounded, color: Colors.white),
@@ -341,7 +423,6 @@ class _AdventureRunnerGameState extends State<_AdventureRunnerGame> with SingleT
             ],
           ),
         ),
-        // Progress Bar
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: ClipRRect(
@@ -355,7 +436,6 @@ class _AdventureRunnerGameState extends State<_AdventureRunnerGame> with SingleT
           ),
         ),
         const SizedBox(height: 8),
-        // Interactive Canvas Area
         Expanded(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -384,39 +464,40 @@ class _AdventureRunnerGameState extends State<_AdventureRunnerGame> with SingleT
                         boostActive: _boostRemaining > 0,
                         invulnActive: _invulnTimer > 0,
                         entities: _entities,
+                        particles: _particles,
                         accent: widget.character.accent,
                       ),
                     ),
-                    // Player Character Portrait Marker on Track
+                    // 3D-scaled Player Hero with Neon Aura Shadow
                     Align(
                       alignment: Alignment(
                         _playerLane == 0 ? -0.58 : (_playerLane == 1 ? 0.0 : 0.58),
-                        0.66,
+                        0.72,
                       ),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 110),
-                        width: 68,
-                        height: 82,
-                        padding: const EdgeInsets.all(3),
+                        width: 72,
+                        height: 88,
+                        padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.92),
+                          color: Colors.white.withValues(alpha: _invulnTimer > 0 ? 0.65 : 0.94),
                           borderRadius: BorderRadius.circular(18),
                           border: Border.all(
                             color: _boostRemaining > 0 ? QalbePalette.brightCyan : widget.character.accent,
-                            width: _boostRemaining > 0 ? 3 : 2,
+                            width: _boostRemaining > 0 ? 3.2 : 2.2,
                           ),
                           boxShadow: [
                             BoxShadow(
                               color: (_boostRemaining > 0 ? QalbePalette.brightCyan : widget.character.accent)
-                                  .withValues(alpha: 0.45),
-                              blurRadius: 16,
+                                  .withValues(alpha: 0.55),
+                              blurRadius: 18,
+                              spreadRadius: 2,
                             ),
                           ],
                         ),
                         child: Image.asset(widget.character.assetPath, fit: BoxFit.contain),
                       ),
                     ),
-                    // Game Over / Victory Overlay
                     if (_gameOver || _victory)
                       Container(
                         color: const Color(0xCC06111B),
@@ -485,7 +566,6 @@ class _AdventureRunnerGameState extends State<_AdventureRunnerGame> with SingleT
             ),
           ),
         ),
-        // Bottom Controls Bar
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
           child: Row(
@@ -543,6 +623,7 @@ class _RunnerTrackPainter extends CustomPainter {
   final bool boostActive;
   final bool invulnActive;
   final List<_RunnerEntity> entities;
+  final List<_BurstParticle> particles;
   final Color accent;
 
   _RunnerTrackPainter({
@@ -551,50 +632,160 @@ class _RunnerTrackPainter extends CustomPainter {
     required this.boostActive,
     required this.invulnActive,
     required this.entities,
+    required this.particles,
     required this.accent,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final bgPaint = Paint()
+    final horizonY = size.height * 0.22;
+
+    // 1. Starry Horizon Sky
+    final skyPaint = Paint()
       ..shader = const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [Color(0xFF071B30), Color(0xFF0B3252), Color(0xFF0E4A66)],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
+        colors: [Color(0xFF040D1B), Color(0xFF0B2545), Color(0xFF0E4A66)],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, horizonY + 12));
+    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, horizonY + 12), skyPaint);
 
-    // Lane dividers
-    final linePaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.22)
-      ..strokeWidth = 2.2;
-    for (int lane = 1; lane <= 2; lane++) {
-      final x = size.width * (lane / 3.0);
-      for (double y = (roadOffset * 60) - 60; y < size.height; y += 60) {
-        canvas.drawLine(Offset(x, y), Offset(x, y + 32), linePaint);
+    // Horizon Sanctuary Sun/Noor Dome Glow
+    canvas.drawCircle(
+      Offset(size.width * 0.5, horizonY),
+      size.width * 0.26,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            (boostActive ? const Color(0x8822D3EE) : const Color(0x6606B6D4)),
+            Colors.transparent,
+          ],
+        ).createShader(Rect.fromCircle(center: Offset(size.width * 0.5, horizonY), radius: size.width * 0.26)),
+    );
+
+    // Distant stylized mountain silhouettes
+    final mtnPath = Path()
+      ..moveTo(0, horizonY)
+      ..lineTo(size.width * 0.18, horizonY - 24)
+      ..lineTo(size.width * 0.36, horizonY - 6)
+      ..lineTo(size.width * 0.50, horizonY - 30)
+      ..lineTo(size.width * 0.68, horizonY - 8)
+      ..lineTo(size.width * 0.86, horizonY - 22)
+      ..lineTo(size.width, horizonY)
+      ..close();
+    canvas.drawPath(mtnPath, Paint()..color = const Color(0xFF08223C));
+
+    // 2. Ground Field
+    canvas.drawRect(
+      Rect.fromLTWH(0, horizonY, size.width, size.height - horizonY),
+      Paint()..color = const Color(0xFF061B2E),
+    );
+
+    // 3. 3D-Perspective Trapezoid Road Surface
+    final topHalf = size.width * 0.11;
+    final botHalf = size.width * 0.48;
+    final roadPath = Path()
+      ..moveTo(size.width * 0.5 - topHalf, horizonY)
+      ..lineTo(size.width * 0.5 + topHalf, horizonY)
+      ..lineTo(size.width * 0.5 + botHalf, size.height)
+      ..lineTo(size.width * 0.5 - botHalf, size.height)
+      ..close();
+    canvas.drawPath(
+      roadPath,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF0D2D4E), Color(0xFF103E68), Color(0xFF0B2F52)],
+        ).createShader(Rect.fromLTWH(0, horizonY, size.width, size.height - horizonY)),
+    );
+
+    // Neon road edge rails
+    final railPaint = Paint()
+      ..color = boostActive ? const Color(0xFF22D3EE) : const Color(0xFF0EA5E9)
+      ..strokeWidth = 3.0;
+    canvas.drawLine(Offset(size.width * 0.5 - topHalf, horizonY), Offset(size.width * 0.5 - botHalf, size.height), railPaint);
+    canvas.drawLine(Offset(size.width * 0.5 + topHalf, horizonY), Offset(size.width * 0.5 + botHalf, size.height), railPaint);
+
+    // Perspective dashed lane dividers
+    final dashPaint = Paint()..color = Colors.white.withValues(alpha: 0.28);
+    for (int laneDiv = 0; laneDiv < 2; laneDiv++) {
+      final frac = laneDiv == 0 ? -0.34 : 0.34;
+      for (int step = 0; step < 8; step++) {
+        final z1 = ((step / 8.0) + roadOffset * 0.125) % 1.0;
+        final z2 = (z1 + 0.055).clamp(0.0, 1.0);
+        if (z2 <= z1) continue;
+        final y1 = _perspectiveY(size.height, z1);
+        final y2 = _perspectiveY(size.height, z2);
+        final x1 = size.width * 0.5 + frac * size.width * (0.09 + 0.41 * z1);
+        final x2 = size.width * 0.5 + frac * size.width * (0.09 + 0.41 * z2);
+        dashPaint.strokeWidth = 1.2 + z1 * 2.2;
+        canvas.drawLine(Offset(x1, y1), Offset(x2, y2), dashPaint);
       }
     }
 
-    // Entities
-    for (final e in entities) {
-      final cx = size.width * ((e.lane + 0.5) / 3.0);
-      final cy = size.height * e.y;
+    // 4. Perspective Entities sorted back-to-front
+    final sorted = List<_RunnerEntity>.from(entities)..sort((a, b) => a.z.compareTo(b.z));
+    for (final e in sorted) {
+      final scale = (0.35 + e.z * 0.85).clamp(0.3, 1.3);
+      final cx = _perspectiveX(size.width, e.lane, e.z);
+      final cy = _perspectiveY(size.height, e.z);
+
+      // Ground shadow
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(cx, cy + 12 * scale), width: 28 * scale, height: 8 * scale),
+        Paint()..color = Colors.black.withValues(alpha: 0.35),
+      );
+
       if (e.kind == 'trap') {
-        final trapPaint = Paint()..color = const Color(0xFFF43F5E);
-        final path = Path()
-          ..moveTo(cx, cy - 16)
-          ..lineTo(cx + 16, cy + 14)
-          ..lineTo(cx - 16, cy + 14)
+        final h = 22 * scale;
+        final w = 18 * scale;
+        final trapPath = Path()
+          ..moveTo(cx, cy - h)
+          ..lineTo(cx + w, cy + h * 0.6)
+          ..lineTo(cx - w, cy + h * 0.6)
           ..close();
-        canvas.drawPath(path, trapPaint);
+        canvas.drawPath(trapPath, Paint()..color = const Color(0xFFF43F5E));
+        canvas.drawPath(
+          trapPath,
+          Paint()
+            ..color = const Color(0xFFFDA4AF)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6,
+        );
       } else if (e.kind == 'relic') {
-        canvas.drawCircle(Offset(cx, cy), 17, Paint()..color = const Color(0x44F59E0B));
-        canvas.drawCircle(Offset(cx, cy), 11, Paint()..color = const Color(0xFFF59E0B));
+        canvas.drawCircle(Offset(cx, cy), 20 * scale, Paint()..color = const Color(0x44F59E0B));
+        canvas.drawCircle(Offset(cx, cy), 12 * scale, Paint()..color = const Color(0xFFF59E0B));
+        canvas.drawCircle(Offset(cx - 3 * scale, cy - 3 * scale), 4 * scale, Paint()..color = Colors.white);
       } else if (e.kind == 'heart') {
-        canvas.drawCircle(Offset(cx, cy), 13, Paint()..color = const Color(0xFF10B981));
+        canvas.drawCircle(Offset(cx, cy), 14 * scale, Paint()..color = const Color(0xFF10B981));
+        canvas.drawCircle(Offset(cx, cy), 6 * scale, Paint()..color = Colors.white);
       } else {
-        canvas.drawCircle(Offset(cx, cy), 14, Paint()..color = const Color(0x4422D3EE));
-        canvas.drawCircle(Offset(cx, cy), 8.5, Paint()..color = const Color(0xFF22D3EE));
+        canvas.drawCircle(Offset(cx, cy), 15 * scale, Paint()..color = const Color(0x4422D3EE));
+        canvas.drawCircle(Offset(cx, cy), 9 * scale, Paint()..color = const Color(0xFF22D3EE));
+        canvas.drawCircle(Offset(cx - 2 * scale, cy - 2 * scale), 3 * scale, Paint()..color = Colors.white);
+      }
+    }
+
+    // 5. Burst particles
+    for (final p in particles) {
+      final px = _perspectiveX(size.width, p.x, p.y.clamp(0.1, 1.0));
+      final py = _perspectiveY(size.height, p.y.clamp(0.1, 1.0));
+      canvas.drawCircle(
+        Offset(px, py),
+        4.5 * (p.life / 0.45),
+        Paint()..color = p.color.withValues(alpha: (p.life / 0.45).clamp(0.0, 1.0)),
+      );
+    }
+
+    // Turbo Speed Lines
+    if (boostActive) {
+      final sp = Paint()
+        ..color = const Color(0x55A5F3FC)
+        ..strokeWidth = 2.0;
+      for (int i = 0; i < 6; i++) {
+        final sx = size.width * ((i + 0.5) / 6.0);
+        final sy = ((roadOffset * size.height + i * 95) % size.height);
+        canvas.drawLine(Offset(sx, sy), Offset(sx, sy + 42), sp);
       }
     }
   }
@@ -604,7 +795,7 @@ class _RunnerTrackPainter extends CustomPainter {
 }
 
 // ============================================================================
-// 2. RACING WORLD (3-Lap Hover-Glider Grand Prix + AI Rivals + Nitro Pads)
+// 2. RACING WORLD (3D-Perspective Hover-Glider Grand Prix + AI Rivals)
 // ============================================================================
 class _RacingGrandPrixGame extends StatefulWidget {
   final QSCharacterDef character;
@@ -616,15 +807,15 @@ class _RacingGrandPrixGame extends StatefulWidget {
 
 class _RacingGrandPrixGameState extends State<_RacingGrandPrixGame> with SingleTickerProviderStateMixin {
   late final AnimationController _ticker;
-  double _lane = 1.0; // 0..2 continuous
+  double _lane = 1.0;
   int _lap = 1;
   double _lapProgress = 0.0;
   double _speed = 110.0;
   double _boostSec = 0.0;
   double _trackOffset = 0.0;
   final List<double> _rivalProg = [0.12, 0.08, 0.04];
-  final List<double> _rivalLanes = [0.3, 1.7, 1.0];
-  double _padY = 0.15;
+  final List<double> _rivalLanes = [0.25, 1.75, 1.0];
+  double _padZ = 0.15;
   int _padLane = 2;
   bool _finished = false;
   DateTime _last = DateTime.now();
@@ -657,31 +848,31 @@ class _RacingGrandPrixGameState extends State<_RacingGrandPrixGame> with SingleT
     if (_finished || !mounted) return;
 
     final save = QSWorldGameService.saveNotifier.value;
-    final topSpeed = (165.0 * widget.character.speedMult) + (save.bootsLevel * 8.0);
+    final topSpeed = (172.0 * widget.character.speedMult) + (save.bootsLevel * 8.0);
     if (_boostSec > 0) {
       _boostSec = (_boostSec - dt).clamp(0.0, 5.0);
       _speed = topSpeed * 1.38;
     } else {
-      _speed = (_speed + dt * 28).clamp(105.0, topSpeed);
+      _speed = (_speed + dt * 30).clamp(108.0, topSpeed);
     }
 
-    _trackOffset = (_trackOffset + dt * (_speed / 55.0)) % 1.0;
-    _padY += dt * (_speed / 190.0);
-    if (_padY > 0.72 && _padY < 0.88 && (_lane - _padLane).abs() < 0.48) {
+    _trackOffset = (_trackOffset + dt * (_speed / 50.0)) % 1.0;
+    _padZ += dt * (_speed / 185.0);
+    if (_padZ > 0.76 && _padZ < 0.90 && (_lane - _padLane).abs() < 0.48) {
       _boostSec = 1.6 + widget.character.boostBonusSec;
-      _padY = -0.15;
+      _padZ = 0.05;
       _padLane = (_padLane + 1) % 3;
       QalbeNativeBridge.playSound('success');
       QalbeNativeBridge.vibrate('click');
-    } else if (_padY > 1.08) {
-      _padY = -0.15;
+    } else if (_padZ > 1.08) {
+      _padZ = 0.05;
       _padLane = (_padLane + 2) % 3;
     }
 
-    _lapProgress += dt * (_speed / 1500.0);
-    _rivalProg[0] += dt * 0.115;
-    _rivalProg[1] += dt * 0.105;
-    _rivalProg[2] += dt * 0.095;
+    _lapProgress += dt * (_speed / 1450.0);
+    _rivalProg[0] += dt * 0.118;
+    _rivalProg[1] += dt * 0.108;
+    _rivalProg[2] += dt * 0.098;
 
     if (_lapProgress >= 1.0) {
       if (_lap < 3) {
@@ -758,18 +949,19 @@ class _RacingGrandPrixGameState extends State<_RacingGrandPrixGame> with SingleT
                   CustomPaint(
                     painter: _RacingPainter(
                       offset: _trackOffset,
-                      padY: _padY,
+                      padZ: _padZ,
                       padLane: _padLane,
                       rivalLanes: _rivalLanes,
                       rivalProgress: _rivalProg,
                       playerTotal: (_lap - 1) + _lapProgress,
+                      boostActive: _boostSec > 0,
                     ),
                   ),
                   Align(
-                    alignment: Alignment(-0.56 + (_lane * 0.56), 0.72),
+                    alignment: Alignment(-0.56 + (_lane * 0.56), 0.74),
                     child: Container(
-                      width: 64,
-                      height: 74,
+                      width: 68,
+                      height: 78,
                       padding: const EdgeInsets.all(3),
                       decoration: BoxDecoration(
                         color: Colors.white,
@@ -778,6 +970,13 @@ class _RacingGrandPrixGameState extends State<_RacingGrandPrixGame> with SingleT
                           color: _boostSec > 0 ? QalbePalette.brightCyan : QalbePalette.royalBlue,
                           width: 3,
                         ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: (_boostSec > 0 ? QalbePalette.brightCyan : QalbePalette.royalBlue)
+                                .withValues(alpha: 0.5),
+                            blurRadius: 16,
+                          ),
+                        ],
                       ),
                       child: Image.asset(widget.character.assetPath, fit: BoxFit.contain),
                     ),
@@ -866,60 +1065,108 @@ class _RacingGrandPrixGameState extends State<_RacingGrandPrixGame> with SingleT
 
 class _RacingPainter extends CustomPainter {
   final double offset;
-  final double padY;
+  final double padZ;
   final int padLane;
   final List<double> rivalLanes;
   final List<double> rivalProgress;
   final double playerTotal;
+  final bool boostActive;
 
   _RacingPainter({
     required this.offset,
-    required this.padY,
+    required this.padZ,
     required this.padLane,
     required this.rivalLanes,
     required this.rivalProgress,
     required this.playerTotal,
+    required this.boostActive,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final bg = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0xFF0A1D42), Color(0xFF1E3A8A), Color(0xFF0F294E)],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bg);
+    final horizonY = size.height * 0.22;
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, size.width, horizonY),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF060E24), Color(0xFF1E1B4B)],
+        ).createShader(Rect.fromLTWH(0, 0, size.width, horizonY)),
+    );
 
-    final stripe = Paint()
-      ..color = Colors.white.withValues(alpha: 0.25)
-      ..strokeWidth = 3;
-    for (int i = 1; i <= 2; i++) {
-      final x = size.width * (i / 3.0);
-      for (double y = (offset * 70) - 70; y < size.height; y += 70) {
-        canvas.drawLine(Offset(x, y), Offset(x, y + 36), stripe);
+    canvas.drawRect(
+      Rect.fromLTWH(0, horizonY, size.width, size.height - horizonY),
+      Paint()..color = const Color(0xFF091534),
+    );
+
+    final topHalf = size.width * 0.12;
+    final botHalf = size.width * 0.49;
+    final circuit = Path()
+      ..moveTo(size.width * 0.5 - topHalf, horizonY)
+      ..lineTo(size.width * 0.5 + topHalf, horizonY)
+      ..lineTo(size.width * 0.5 + botHalf, size.height)
+      ..lineTo(size.width * 0.5 - botHalf, size.height)
+      ..close();
+    canvas.drawPath(
+      circuit,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF1E3A8A), Color(0xFF0F294E)],
+        ).createShader(Rect.fromLTWH(0, horizonY, size.width, size.height - horizonY)),
+    );
+
+    final rail = Paint()
+      ..color = boostActive ? const Color(0xFF22D3EE) : const Color(0xFF818CF8)
+      ..strokeWidth = 3.2;
+    canvas.drawLine(Offset(size.width * 0.5 - topHalf, horizonY), Offset(size.width * 0.5 - botHalf, size.height), rail);
+    canvas.drawLine(Offset(size.width * 0.5 + topHalf, horizonY), Offset(size.width * 0.5 + botHalf, size.height), rail);
+
+    // Perspective dashed stripes
+    final dash = Paint()..color = Colors.white.withValues(alpha: 0.28);
+    for (int d = 0; d < 2; d++) {
+      final frac = d == 0 ? -0.34 : 0.34;
+      for (int s = 0; s < 8; s++) {
+        final z1 = ((s / 8.0) + offset * 0.125) % 1.0;
+        final z2 = (z1 + 0.05).clamp(0.0, 1.0);
+        if (z2 <= z1) continue;
+        final x1 = size.width * 0.5 + frac * size.width * (0.09 + 0.41 * z1);
+        final x2 = size.width * 0.5 + frac * size.width * (0.09 + 0.41 * z2);
+        dash.strokeWidth = 1.4 + z1 * 2.4;
+        canvas.drawLine(Offset(x1, _perspectiveY(size.height, z1)), Offset(x2, _perspectiveY(size.height, z2)), dash);
       }
     }
 
-    // Cyan Nitro Pad
-    final padX = size.width * ((padLane + 0.5) / 3.0);
-    final padCenterY = size.height * padY;
+    // Glowing Nitro Pad with Perspective
+    final pScale = (0.35 + padZ * 0.85).clamp(0.3, 1.25);
+    final padX = _perspectiveX(size.width, padLane.toDouble(), padZ);
+    final padY = _perspectiveY(size.height, padZ);
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset(padX, padCenterY), width: 58, height: 22),
-        const Radius.circular(8),
+        Rect.fromCenter(center: Offset(padX, padY), width: 64 * pScale, height: 24 * pScale),
+        Radius.circular(8 * pScale),
       ),
       Paint()..color = const Color(0xFF22D3EE),
     );
 
-    // AI Rivals relative position
+    // AI Rival Hover-Gliders
     for (int i = 0; i < rivalProgress.length; i++) {
       final diff = rivalProgress[i] - playerTotal;
-      if (diff.abs() < 0.45) {
-        final rx = size.width * ((rivalLanes[i] + 0.5) / 3.0);
-        final ry = size.height * (0.72 - diff * 1.4);
-        canvas.drawCircle(Offset(rx, ry), 16, Paint()..color = const Color(0xFFA78BFA));
-        canvas.drawCircle(Offset(rx, ry), 9, Paint()..color = Colors.white);
+      if (diff > -0.1 && diff < 0.72) {
+        final z = (0.82 - diff * 1.1).clamp(0.04, 0.96);
+        final rs = (0.35 + z * 0.85).clamp(0.3, 1.2);
+        final rx = _perspectiveX(size.width, rivalLanes[i], z);
+        final ry = _perspectiveY(size.height, z);
+        final ship = Path()
+          ..moveTo(rx, ry - 18 * rs)
+          ..lineTo(rx + 18 * rs, ry + 14 * rs)
+          ..lineTo(rx, ry + 8 * rs)
+          ..lineTo(rx - 18 * rs, ry + 14 * rs)
+          ..close();
+        canvas.drawPath(ship, Paint()..color = const Color(0xFFA78BFA));
+        canvas.drawCircle(Offset(rx, ry + 12 * rs), 5 * rs, Paint()..color = const Color(0xFF38BDF8));
       }
     }
   }
@@ -929,7 +1176,7 @@ class _RacingPainter extends CustomPainter {
 }
 
 // ============================================================================
-// 3. EXPLORATION WORLD (Noor Valley Map: 6 Relics + 4 Elders)
+// 3. EXPLORATION WORLD (Noor Valley Scenic Map: 6 Relics + 4 Elders)
 // ============================================================================
 class _NoorValleyExplorerGame extends StatefulWidget {
   final QSCharacterDef character;
@@ -951,8 +1198,8 @@ class _NoorValleyExplorerGameState extends State<_NoorValleyExplorerGame> {
     Offset(0.82, 0.20),
     Offset(0.15, 0.78),
     Offset(0.85, 0.76),
-    Offset(0.50, 0.16),
-    Offset(0.50, 0.84),
+    Offset(0.50, 0.14),
+    Offset(0.50, 0.86),
   ];
 
   static const List<Map<String, dynamic>> _elders = [
@@ -1163,22 +1410,36 @@ class _ValleyMapPainter extends CustomPainter {
     // Courtyard Pathways
     final pathPaint = Paint()
       ..color = Colors.white.withValues(alpha: 0.14)
-      ..strokeWidth = 22
+      ..strokeWidth = 24
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(Offset(size.width * 0.5, 0), Offset(size.width * 0.5, size.height), pathPaint);
     canvas.drawLine(Offset(0, size.height * 0.5), Offset(size.width, size.height * 0.5), pathPaint);
 
+    // Central Noor Fountain
+    final center = Offset(size.width * 0.5, size.height * 0.5);
+    canvas.drawCircle(center, 28, Paint()..color = const Color(0xFF0E7490));
+    canvas.drawCircle(center, 18, Paint()..color = const Color(0xFF22D3EE));
+    canvas.drawCircle(center, 7, Paint()..color = Colors.white);
+
+    // Scenic Olive Trees in corners
+    for (final t in const [Offset(0.10, 0.12), Offset(0.90, 0.12), Offset(0.10, 0.90), Offset(0.90, 0.90)]) {
+      final p = Offset(t.dx * size.width, t.dy * size.height);
+      canvas.drawCircle(p, 18, Paint()..color = const Color(0xFF047857));
+      canvas.drawCircle(Offset(p.dx - 4, p.dy - 4), 10, Paint()..color = const Color(0xFF10B981));
+    }
+
     for (int i = 0; i < relics.length; i++) {
       if (foundRelics.contains(i)) continue;
       final c = Offset(relics[i].dx * size.width, relics[i].dy * size.height);
-      canvas.drawCircle(c, 16, Paint()..color = const Color(0x55F59E0B));
-      canvas.drawCircle(c, 9, Paint()..color = const Color(0xFFF59E0B));
+      canvas.drawCircle(c, 18, Paint()..color = const Color(0x55F59E0B));
+      canvas.drawCircle(c, 10, Paint()..color = const Color(0xFFF59E0B));
+      canvas.drawCircle(c, 4, Paint()..color = Colors.white);
     }
 
     for (int i = 0; i < elders.length; i++) {
       final c = Offset(elders[i].dx * size.width, elders[i].dy * size.height);
       final met = metElders.contains(i);
-      canvas.drawCircle(c, 18, Paint()..color = met ? const Color(0xFF10B981) : const Color(0xFF38BDF8));
+      canvas.drawCircle(c, 19, Paint()..color = met ? const Color(0xFF10B981) : const Color(0xFF38BDF8));
       canvas.drawCircle(c, 9, Paint()..color = Colors.white);
     }
   }
@@ -1216,7 +1477,7 @@ class _CrystalSequencePuzzleGameState extends State<_CrystalSequencePuzzleGame> 
   ];
 
   Future<void> _startRound(int round) async {
-    final len = round + 2; // 3, 4, 5, 6
+    final len = round + 2;
     _sequence = List.generate(len, (_) => _rng.nextInt(4));
     _userStep = 0;
     _round = round;
@@ -1803,8 +2064,8 @@ class _WordTogetherCoopGameState extends State<_WordTogetherCoopGame> {
               const SizedBox(height: 4),
               Text(
                 isBn
-                    ? 'রুম কোড: QS-২৯-NOOR · পালাক্রমে অক্ষর মিলিয়ে অর্থপূর্ণ শব্দ বানান'
-                    : 'Local Room: QS-29-NOOR · Take turns assembling wisdom words',
+                    ? 'রুম কোড: QS-৩১-NOOR · পালাক্রমে অক্ষর মিলিয়ে অর্থপূর্ণ শব্দ বানান'
+                    : 'Local Room: QS-31-NOOR · Take turns assembling wisdom words',
                 style: qalbeBnStyle(color: const Color(0xFFE0E7FF), fontSize: 12),
               ),
             ],
@@ -1822,7 +2083,6 @@ class _WordTogetherCoopGameState extends State<_WordTogetherCoopGame> {
                 style: qalbeBnStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 16),
-              // Answer Slots
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -1850,7 +2110,6 @@ class _WordTogetherCoopGameState extends State<_WordTogetherCoopGame> {
                 }),
               ),
               const SizedBox(height: 18),
-              // Scrambled Letter Tiles
               Wrap(
                 spacing: 10,
                 runSpacing: 10,

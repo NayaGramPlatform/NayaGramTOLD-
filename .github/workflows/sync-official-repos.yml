@@ -1,8 +1,6 @@
 name: Sync Official NayaGram Repos
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       sync_control:
@@ -49,8 +47,12 @@ jobs:
           rm -rf src public/ng-logo.png android-step2
           mkdir -p public
           cp -R "$GITHUB_WORKSPACE/src" ./src
-          cp "$GITHUB_WORKSPACE/public/ng-logo.png" ./public/ng-logo.png
-          cp -R "$GITHUB_WORKSPACE/android-step2" ./android-step2
+          if [ -f "$GITHUB_WORKSPACE/public/ng-logo.png" ]; then
+            cp "$GITHUB_WORKSPACE/public/ng-logo.png" ./public/ng-logo.png
+          fi
+          if [ -d "$GITHUB_WORKSPACE/android-step2" ]; then
+            cp -R "$GITHUB_WORKSPACE/android-step2" ./android-step2
+          fi
           for f in index.html package.json vite.config.ts tsconfig.json eslint.config.mjs firestore.rules firebase-blueprint.json firebase-applet-config.json .gitignore; do
             if [ -f "$GITHUB_WORKSPACE/$f" ]; then
               cp "$GITHUB_WORKSPACE/$f" "./$f"
