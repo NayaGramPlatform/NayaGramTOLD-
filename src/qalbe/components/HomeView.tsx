@@ -8,6 +8,7 @@ import {
   Compass,
   Copy,
   Flame,
+  Gamepad2,
   HeartHandshake,
   Moon,
   MoonStar,
@@ -71,7 +72,7 @@ interface HomeViewProps {
   onToggleNamaz: (key: NamazKey) => void;
   onNightlyCheckIn: (status: 'won' | 'trying') => void;
   onResetStreak: () => void;
-  onNavigateTab: (tab: 'home' | 'library' | 'family' | 'namaz' | 'diary') => void;
+  onNavigateTab: (tab: 'home' | 'library' | 'family' | 'namaz' | 'diary' | 'qsworld') => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -617,6 +618,37 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {dailyAyat.lessonBn}
           </p>
         </article>
+      </section>
+
+      {/* Integrated QS WORLD Gaming Division Banner */}
+      <section className="qs-surface flex flex-col justify-between gap-4 p-6 sm:flex-row sm:items-center">
+        <div className="flex items-start gap-4">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#1D4ED8] via-[#0891B2] to-[#059669] text-white shadow-lg shadow-cyan-600/25">
+            <Gamepad2 className="h-6 w-6" />
+          </div>
+          <div>
+            <div className="text-xs font-bold text-[#0891B2] dark:text-cyan-300">
+              QS WORLD · NEXT-GEN GAMING UNIVERSE
+            </div>
+            <h3 className="mt-0.5 text-lg font-extrabold text-[#081D38] dark:text-white">
+              শালীন ও আনন্দময় ৩ডি গেমিং ইউনিভার্স
+            </h3>
+            <p className="mt-1 text-sm text-[#43607E] dark:text-[#A9C2DD]">
+              অ্যাডভেঞ্চার, এক্সপ্লোরেশন, রেসিং, ধাঁধা, ক্রিয়েটিভ বিল্ডার এবং মহাকাশ অন্বেষণ — সবই মূল অ্যাপের সাথে সংযুক্ত।
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            triggerHaptic(20);
+            onNavigateTab('qsworld');
+          }}
+          className="qs-btn-sapphire shrink-0"
+        >
+          <Gamepad2 className="h-4 w-4" />
+          QS World খুলুন
+        </button>
       </section>
     </div>
   );

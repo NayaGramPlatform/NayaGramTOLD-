@@ -1,0 +1,1263 @@
+import React, { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import {
+  CreativeProp,
+  CreativePropKind,
+  GameModeId,
+  GraphicsQuality,
+  LiveSessionStats,
+  PlayerSaveState,
+} from '../types';
+import { QS_CHARACTERS, QS_OUTFITS } from '../storage/gameSave';
+import { gameSynth } from '../audio/soundSynth';
+import { ADVENTURE_CHAPTERS, COSMOS_NODES, OASIS_NPCS } from '../data/worldContent';
+import {
+  animateCharacterRig,
+  buildCharacterRig,
+  buildHoverGlider,
+  CharacterRig,
+} from '../three/characterBuilder';
+import {
+  AdventureWorldObjects,
+  buildAdventureScene,
+  buildCreativeScene,
+  buildEducationScene,
+  buildMultiplayerPlazaScene,
+  buildOpenWorldScene,
+  buildPuzzleScene,
+  buildRacingScene,
+  CreativeWorldObjects,
+  EducationWorldObjects,
+  OpenWorldObjects,
+  PuzzleWorldObjects,
+  RacingWorldObjects,
+  syncCreativePropsGroup,
+} from '../three/worldBuilders';
+
+// Pre-allocated math helpers (zero per-frame GC allocation)
+const _camTarget = new THREE.Vector3();
+const _camLook = new THREE.Vector3();
+const _rayMouse = new THREE.Vector2();
+const _raycaster = new THREE.Raycaster();
+
+export interface VirtualInputState {
+  moveX: number; // -1..1
+  moveY: number; // -1..1
+  jumpQueued: boolean;
+  laneDelta: -1 | 0 | 1;
+  placeQueued: boolean;
+}
+
+interface QSViewportProps {
+  save: PlayerSaveState;
+  mode: GameModeId;
+  restartNonce: number;
+  selectedCreativeKind: CreativePropKind;
+  selectedCreativeColor: string;
+  virtualInputRef: React.MutableRefObject<VirtualInputState>;
+  onStatsChange: (stats: LiveSessionStats) => void;
+  onCollectPoints: (amount: number, source: 'orb' | 'relic' | 'puzzle' | 'race' | 'npc') => void;
+  onInspectCosmos: (cosmosId: string) => void;
+  onMeetNpc: (npcId: string) => void;
+  onRaceFinish: (lapTimeSec: number) => void;
+  onPlaceCreativeProp: (prop: CreativeProp) => void;
+}
+
+function detectSoftwareWebGL(): boolean {
+  try {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2') || c.getContext('webgl');
+    if (!gl) return true;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const gpu = String(gl.getParameter(param) || '');
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+  } catch {
+    return true;
+  }
+}
+
+export const QSViewport: React.FC<QSViewportProps> = ({
+  save,
+  mode,
+  restartNonce,
+  selectedCreativeKind,
+  selectedCreativeColor,
+  virtualInputRef,
+  onStatsChange,
+  onCollectPoints,
+  onInspectCosmos,
+  onMeetNpc,
+  onRaceFinish,
+  onPlaceCreativeProp,
+}) => {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const [webglError, setWebglError] = useState(false);
+  const [sceneReady, setSceneReady] = useState(false);
+  const [isPausedBg, setIsPausedBg] = useState(false);
+
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const creativeToolRef = useRef({ kind: selectedCreativeKind, color: selectedCreativeColor });
+  creativeToolRef.current = { kind: selectedCreativeKind, color: selectedCreativeColor };
+
+  const callbacksRef = useRef({
+    onStatsChange,
+    onCollectPoints,
+    onInspectCosmos,
+    onMeetNpc,
+    onRaceFinish,
+    onPlaceCreativeProp,
+  });
+  callbacksRef.current = {
+    onStatsChange,
+    onCollectPoints,
+    onInspectCosmos,
+    onMeetNpc,
+    onRaceFinish,
+    onPlaceCreativeProp,
+  };
+
+  const sceneControlRef = useRef<{
+    rebuildWorld: (m: GameModeId) => void;
+    rebuildAvatar: () => void;
+    applyGraphics: (q: GraphicsQuality) => void;
+    syncCreative: (items: CreativeProp[]) => void;
+  } | null>(null);
+
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const isSoftwareGl = detectSoftwareWebGL();
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      setWebglError(true);
+      return;
+    }
+
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    renderer.shadowMap.enabled = !isSoftwareGl && saveRef.current.graphics !== 'low';
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const updatePixelRatio = (q: GraphicsQuality) => {
+      if (isSoftwareGl) {
+        renderer.setPixelRatio(1);
+        return;
+      }
+      const cap = q === 'high' ? 2 : q === 'medium' ? 1.5 : 1;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
+    };
+    updatePixelRatio(saveRef.current.graphics);
+
+    const width = container.clientWidth || window.innerWidth;
+    const height = container.clientHeight || window.innerHeight;
+    renderer.setSize(width, height);
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x06162d);
+    scene.fog = new THREE.FogExp2(0x06162d, 0.0115);
+
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    pmremGenerator.dispose();
+
+    const camera = new THREE.PerspectiveCamera(60, width / height, 0.15, 240);
+    camera.position.set(0, 4.8, 9.2);
+
+    // 3-Point Warm/Cool Studio Lighting
+    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x0f2e3a, 0.85);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xfff4e0, 1.85);
+    keyLight.position.set(22, 34, 18);
+    keyLight.castShadow = !isSoftwareGl;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.left = -28;
+    keyLight.shadow.camera.right = 28;
+    keyLight.shadow.camera.top = 28;
+    keyLight.shadow.camera.bottom = -28;
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 90;
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.normalBias = 0.02;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.72);
+    rimLight.position.set(-18, 12, -22);
+    scene.add(rimLight);
+
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+
+    let rig: CharacterRig | null = null;
+    let glider: THREE.Group | null = null;
+    let advData: AdventureWorldObjects | null = null;
+    let openData: OpenWorldObjects | null = null;
+    let raceData: RacingWorldObjects | null = null;
+    let puzzleData: PuzzleWorldObjects | null = null;
+    let creativeData: CreativeWorldObjects | null = null;
+    let eduData: EducationWorldObjects | null = null;
+    let mpBeacons: THREE.Mesh[] = [];
+
+    const keys: Record<string, boolean> = {};
+    let laneIndex = 1;
+    const laneXs = [-2.8, 0, 2.8];
+    let actorX = 0;
+    let actorY = 0;
+    let actorZ = 0;
+    let actorVelY = 0;
+    let actorYaw = 0;
+    let advSpeed = 11.5;
+    let invulnTimer = 0;
+    let hearts = 3;
+    let maxHearts = 3;
+    let sessionScore = 0;
+    let combo = 0;
+    let trapped = false;
+    let victory = false;
+
+    // Racing state
+    let raceAngle = 0;
+    let raceRadiusOffset = 0;
+    let raceAngularSpeed = 0;
+    let raceLap = 1;
+    const totalLaps = 3;
+    let raceLapTime = 0;
+    let raceCheckpointIdx = 0;
+    let boostTimer = 0;
+
+    // Puzzle state
+    let puzzleSequence: number[] = [];
+    let puzzleInputIdx = 0;
+    let puzzleRound = 1;
+    let puzzleRevealTimer = 0;
+    let puzzleShowing = false;
+
+    // Orbit state
+    let eduAzimuth = 0.45;
+    let eduElevation = 0.52;
+    let eduDistance = 28;
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let pointerDownTime = 0;
+    let swipeStartX = 0;
+    let swipeStartY = 0;
+
+    const activePrompt = { bn: null as string | null, en: null as string | null };
+    const collectedRelicSet = new Set<number>();
+
+    const disposeObjectTree = (obj: THREE.Object3D) => {
+      obj.traverse((child) => {
+        const mesh = child as THREE.Mesh;
+        if (mesh.geometry) mesh.geometry.dispose();
+        if (mesh.material) {
+          if (Array.isArray(mesh.material)) {
+            mesh.material.forEach((m) => m.dispose());
+          } else {
+            mesh.material.dispose();
+          }
+        }
+      });
+    };
+
+    const rebuildAvatar = () => {
+      const charProf =
+        QS_CHARACTERS.find((c) => c.id === saveRef.current.selectedCharacter) ?? QS_CHARACTERS[0];
+      const outfit =
+        QS_OUTFITS.find((o) => o.id === saveRef.current.selectedOutfit) ?? QS_OUTFITS[0];
+
+      if (rig) {
+        scene.remove(rig.root);
+        disposeObjectTree(rig.root);
+      }
+      if (glider) {
+        scene.remove(glider);
+        disposeObjectTree(glider);
+      }
+
+      rig = buildCharacterRig(charProf, outfit, saveRef.current.selectedAccessory);
+      rig.root.visible = modeRef.current !== 'racing' && modeRef.current !== 'education';
+      scene.add(rig.root);
+
+      glider = buildHoverGlider(outfit);
+      glider.visible = modeRef.current === 'racing';
+      scene.add(glider);
+    };
+
+    const startPuzzleRound = (round: number) => {
+      puzzleRound = round;
+      const seqLen = Math.min(6, round + 2);
+      puzzleSequence = Array.from(
+        { length: seqLen },
+        (_, i) => (i * 3 + round + Math.floor(Math.random() * 4)) % 4
+      );
+      puzzleInputIdx = 0;
+      puzzleRevealTimer = 0;
+      puzzleShowing = true;
+      activePrompt.bn = `ধাপ ${round}: উজ্জ্বল স্তম্ভগুলোর ক্রম লক্ষ্য করুন (${seqLen}টি)`;
+      activePrompt.en = `Round ${round}: Watch the glowing crystal sequence (${seqLen} steps)`;
+    };
+
+    const rebuildWorld = (m: GameModeId) => {
+      while (worldGroup.children.length > 0) {
+        const ch = worldGroup.children[0];
+        worldGroup.remove(ch);
+        disposeObjectTree(ch);
+      }
+
+      advData = null;
+      openData = null;
+      raceData = null;
+      puzzleData = null;
+      creativeData = null;
+      eduData = null;
+      mpBeacons = [];
+      collectedRelicSet.clear();
+
+      const charProf =
+        QS_CHARACTERS.find((c) => c.id === saveRef.current.selectedCharacter) ?? QS_CHARACTERS[0];
+      maxHearts = 3 + charProf.shieldCharges + (saveRef.current.upgrades.shield - 1);
+      hearts = maxHearts;
+      sessionScore = 0;
+      combo = 0;
+      trapped = false;
+      victory = false;
+      invulnTimer = 0;
+      actorX = 0;
+      actorY = 0;
+      actorZ = 0;
+      actorVelY = 0;
+      actorYaw = 0;
+      laneIndex = 1;
+      advSpeed = 11.5 * charProf.speedBonus * (1 + (saveRef.current.upgrades.boots - 1) * 0.08);
+      activePrompt.bn = null;
+      activePrompt.en = null;
+
+      const worldScene = new THREE.Scene();
+      if (m === 'adventure') {
+        scene.background = new THREE.Color(0x061932);
+        (scene.fog as THREE.FogExp2).color.setHex(0x061932);
+        (scene.fog as THREE.FogExp2).density = 0.012;
+        advData = buildAdventureScene(worldScene, renderer);
+        actorZ = 0;
+        actorYaw = Math.PI;
+      } else if (m === 'openworld') {
+        scene.background = new THREE.Color(0x08223d);
+        (scene.fog as THREE.FogExp2).color.setHex(0x08223d);
+        (scene.fog as THREE.FogExp2).density = 0.0085;
+        openData = buildOpenWorldScene(worldScene, renderer);
+        actorZ = 10;
+        actorYaw = Math.PI;
+      } else if (m === 'racing') {
+        scene.background = new THREE.Color(0x071630);
+        (scene.fog as THREE.FogExp2).color.setHex(0x071630);
+        (scene.fog as THREE.FogExp2).density = 0.0075;
+        raceData = buildRacingScene(worldScene, renderer);
+        raceAngle = 0;
+        raceRadiusOffset = 0;
+        raceAngularSpeed = 0;
+        raceLap = 1;
+        raceLapTime = 0;
+        raceCheckpointIdx = 0;
+        boostTimer = 0;
+      } else if (m === 'puzzle') {
+        scene.background = new THREE.Color(0x111536);
+        (scene.fog as THREE.FogExp2).color.setHex(0x111536);
+        (scene.fog as THREE.FogExp2).density = 0.011;
+        puzzleData = buildPuzzleScene(worldScene, renderer);
+        actorZ = 7;
+        actorYaw = Math.PI;
+        startPuzzleRound(1);
+      } else if (m === 'creative') {
+        scene.background = new THREE.Color(0x07203a);
+        (scene.fog as THREE.FogExp2).color.setHex(0x07203a);
+        (scene.fog as THREE.FogExp2).density = 0.009;
+        creativeData = buildCreativeScene(
+          worldScene,
+          renderer,
+          saveRef.current.creativeStructures
+        );
+        actorZ = 6;
+        actorYaw = Math.PI;
+      } else if (m === 'education') {
+        scene.background = new THREE.Color(0x040e22);
+        (scene.fog as THREE.FogExp2).color.setHex(0x040e22);
+        (scene.fog as THREE.FogExp2).density = 0.006;
+        eduData = buildEducationScene(worldScene, renderer);
+        eduAzimuth = 0.45;
+        eduElevation = 0.52;
+        eduDistance = 28;
+      } else {
+        scene.background = new THREE.Color(0x0b1736);
+        (scene.fog as THREE.FogExp2).color.setHex(0x0b1736);
+        (scene.fog as THREE.FogExp2).density = 0.01;
+        mpBeacons = buildMultiplayerPlazaScene(worldScene, renderer).beacons;
+        actorZ = 2;
+        actorYaw = 0;
+      }
+
+      while (worldScene.children.length > 0) {
+        worldGroup.add(worldScene.children[0]);
+      }
+
+      if (rig) rig.root.visible = m !== 'racing' && m !== 'education';
+      if (glider) glider.visible = m === 'racing';
+      camera.fov = 60;
+      camera.updateProjectionMatrix();
+    };
+
+    rebuildAvatar();
+    rebuildWorld(modeRef.current);
+
+    if (!isSoftwareGl) {
+      renderer.compile(scene, camera);
+    }
+
+    sceneControlRef.current = {
+      rebuildWorld,
+      rebuildAvatar,
+      applyGraphics: (q) => {
+        updatePixelRatio(q);
+        renderer.shadowMap.enabled = !isSoftwareGl && q !== 'low';
+        keyLight.castShadow = !isSoftwareGl && q !== 'low';
+      },
+      syncCreative: (items) => {
+        if (creativeData) {
+          syncCreativePropsGroup(creativeData.placedRoot, items);
+        }
+      },
+    };
+
+    const triggerLane = (delta: -1 | 1) => {
+      if (modeRef.current !== 'adventure' || trapped) return;
+      const next = Math.max(0, Math.min(2, laneIndex + delta));
+      if (next !== laneIndex) {
+        laneIndex = next;
+        gameSynth.play('dash');
+      }
+    };
+
+    const triggerJump = () => {
+      if (trapped || victory) return;
+      if (
+        actorY <= 0.05 &&
+        (modeRef.current === 'adventure' ||
+          modeRef.current === 'openworld' ||
+          modeRef.current === 'creative')
+      ) {
+        actorVelY = 9.4;
+        gameSynth.play('jump');
+      }
+    };
+
+    const triggerCreativePlace = () => {
+      if (modeRef.current !== 'creative' || !creativeData) return;
+      const px = Number((actorX + Math.sin(actorYaw) * 3.2).toFixed(2));
+      const pz = Number((actorZ + Math.cos(actorYaw) * 3.2).toFixed(2));
+      const newProp: CreativeProp = {
+        id: `prop_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+        kind: creativeToolRef.current.kind,
+        colorHex: creativeToolRef.current.color,
+        x: px,
+        z: pz,
+        rotationY: actorYaw,
+      };
+      gameSynth.play('puzzle');
+      callbacksRef.current.onPlaceCreativeProp(newProp);
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const targetTag = (e.target as HTMLElement | null)?.tagName;
+      if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') return;
+      keys[e.code] = true;
+      gameSynth.unlock();
+
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        if (modeRef.current === 'adventure') triggerLane(-1);
+      } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        if (modeRef.current === 'adventure') triggerLane(1);
+      } else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+        if (modeRef.current === 'adventure') triggerJump();
+      } else if (e.code === 'KeyE') {
+        if (modeRef.current === 'creative') triggerCreativePlace();
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      keys[e.code] = false;
+    };
+
+    const canvas = renderer.domElement;
+
+    const handleSceneClick = (clientX: number, clientY: number) => {
+      const rect = canvas.getBoundingClientRect();
+      _rayMouse.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      _rayMouse.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      _raycaster.setFromCamera(_rayMouse, camera);
+
+      if (modeRef.current === 'puzzle' && puzzleData && !puzzleShowing && !victory) {
+        const targets = puzzleData.pillars.flatMap((p) => [p.pedestal, p.crystal]);
+        const hits = _raycaster.intersectObjects(targets, false);
+        if (hits.length > 0) {
+          const picked = hits[0].object.userData.pillarIndex as number;
+          const expected = puzzleSequence[puzzleInputIdx];
+          if (picked === expected) {
+            gameSynth.play('puzzle');
+            const mat = puzzleData.pillars[picked].crystal.material as THREE.MeshStandardMaterial;
+            mat.emissiveIntensity = 1.6;
+            window.setTimeout(() => {
+              mat.emissiveIntensity = 0.25;
+            }, 260);
+            puzzleInputIdx++;
+            if (puzzleInputIdx >= puzzleSequence.length) {
+              sessionScore += 75;
+              callbacksRef.current.onCollectPoints(75, 'puzzle');
+              gameSynth.play('win');
+              if (puzzleRound >= 3) {
+                victory = true;
+                activePrompt.bn = 'অসাধারণ! হিকমাহ চেম্বারের তিনটি ধাপই সমাধান হয়েছে!';
+                activePrompt.en = 'Brilliant! All 3 Hikmah Chamber rounds mastered!';
+              } else {
+                startPuzzleRound(puzzleRound + 1);
+              }
+            }
+          } else {
+            gameSynth.play('trap');
+            activePrompt.bn = 'ক্রমটি মেলেনি—মনোযোগ দিয়ে আবার দেখুন!';
+            activePrompt.en = 'Wrong order—watch the sequence again!';
+            startPuzzleRound(puzzleRound);
+          }
+          return;
+        }
+      }
+
+      if (modeRef.current === 'education' && eduData) {
+        const targets = eduData.bodies.map((b) => b.mesh);
+        const hits = _raycaster.intersectObjects(targets, true);
+        if (hits.length > 0) {
+          const cid = hits[0].object.userData.cosmosId as string | undefined;
+          if (cid) {
+            const node = COSMOS_NODES.find((n) => n.id === cid);
+            if (node) {
+              gameSynth.play('ui');
+              // Respectful educational reading only — no points on Quranic reflection
+              callbacksRef.current.onInspectCosmos(cid);
+            }
+            return;
+          }
+        }
+      }
+
+      if (modeRef.current === 'adventure' && !trapped) {
+        if (clientX - rect.left < rect.width * 0.44) {
+          triggerLane(-1);
+        } else if (clientX - rect.left > rect.width * 0.56) {
+          triggerLane(1);
+        } else {
+          triggerJump();
+        }
+      }
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      gameSynth.unlock();
+      isDragging = true;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      swipeStartX = e.clientX;
+      swipeStartY = e.clientY;
+      pointerDownTime = performance.now();
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!isDragging) return;
+      if (
+        modeRef.current === 'education' ||
+        modeRef.current === 'puzzle' ||
+        modeRef.current === 'multiplayer'
+      ) {
+        const dx = e.clientX - dragStartX;
+        const dy = e.clientY - dragStartY;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        eduAzimuth -= dx * 0.007;
+        eduElevation = THREE.MathUtils.clamp(eduElevation + dy * 0.005, 0.2, 1.25);
+      }
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (!isDragging) return;
+      isDragging = false;
+      const dx = e.clientX - swipeStartX;
+      const dy = e.clientY - swipeStartY;
+      const elapsed = performance.now() - pointerDownTime;
+
+      if (modeRef.current === 'adventure' && elapsed < 380 && (Math.abs(dx) > 36 || dy < -36)) {
+        if (Math.abs(dx) > Math.abs(dy)) {
+          triggerLane(dx > 0 ? 1 : -1);
+        } else if (dy < -36) {
+          triggerJump();
+        }
+        return;
+      }
+
+      if (Math.hypot(dx, dy) < 12) {
+        handleSceneClick(e.clientX, e.clientY);
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (modeRef.current === 'education') {
+        eduDistance = THREE.MathUtils.clamp(eduDistance + e.deltaY * 0.015, 14, 46);
+      }
+    };
+
+    const onContextLost = (ev: Event) => {
+      ev.preventDefault();
+      setWebglError(true);
+    };
+
+    const onContextRestored = () => {
+      setWebglError(false);
+    };
+
+    const onResize = () => {
+      if (!container) return;
+      const w = container.clientWidth || window.innerWidth;
+      const h = container.clientHeight || window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    };
+
+    let lastTickMs = performance.now();
+    const startMs = lastTickMs;
+    let frameId = 0;
+    let disposed = false;
+    let backgroundPaused = false;
+    let lastHudEmit = 0;
+    let lastNearestNpc = '';
+    let firstFrameSignaled = false;
+
+    const afterDraw = (cb: () => void) => {
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      if (gl && typeof gl.fenceSync === 'function') {
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        let polls = 0;
+        const poll = () => {
+          if (disposed || backgroundPaused) {
+            if (sync) gl.deleteSync(sync);
+            return;
+          }
+          polls++;
+          const state = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
+          if (state === gl.UNSIGNALED && polls < 24) {
+            frameId = window.setTimeout(poll, 5);
+          } else {
+            if (sync) gl.deleteSync(sync);
+            frameId = window.setTimeout(cb, 80);
+          }
+        };
+        frameId = window.setTimeout(poll, 5);
+      } else {
+        frameId = window.setTimeout(cb, 80);
+      }
+    };
+
+    const emitHud = (elapsed: number, speedKmh = 0) => {
+      const chapterIdx = Math.min(ADVENTURE_CHAPTERS.length - 1, Math.floor(sessionScore / 90));
+      callbacksRef.current.onStatsChange({
+        mode: modeRef.current,
+        sessionScore,
+        hearts,
+        maxHearts,
+        speedKmh: Math.round(speedKmh),
+        lap: raceLap,
+        totalLaps,
+        lapTimeSec: raceLapTime,
+        puzzleStep: puzzleInputIdx,
+        puzzleTotal: puzzleSequence.length,
+        creativeCount: saveRef.current.creativeStructures.length,
+        combo,
+        chapterBn: ADVENTURE_CHAPTERS[chapterIdx].bn,
+        chapterEn: ADVENTURE_CHAPTERS[chapterIdx].en,
+        promptBn: activePrompt.bn,
+        promptEn: activePrompt.en,
+        trapped,
+        victory,
+      });
+      lastHudEmit = elapsed;
+    };
+
+    const tick = () => {
+      if (disposed || backgroundPaused) return;
+      const nowMs = performance.now();
+      const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastTickMs) / 1000));
+      lastTickMs = nowMs;
+      const elapsed = (nowMs - startMs) / 1000;
+      const activeMode = modeRef.current;
+      const curSave = saveRef.current;
+      const charProf =
+        QS_CHARACTERS.find((c) => c.id === curSave.selectedCharacter) ?? QS_CHARACTERS[0];
+      const magnetRadius =
+        (1.35 + (curSave.upgrades.lantern - 1) * 0.25) * charProf.magnetBonus;
+      const speedMult = charProf.speedBonus * (1 + (curSave.upgrades.boots - 1) * 0.08);
+      const vIn = virtualInputRef.current;
+
+      if (vIn.laneDelta !== 0) {
+        triggerLane(vIn.laneDelta);
+        vIn.laneDelta = 0;
+      }
+      if (vIn.jumpQueued) {
+        triggerJump();
+        vIn.jumpQueued = false;
+      }
+      if (vIn.placeQueued) {
+        triggerCreativePlace();
+        vIn.placeQueued = false;
+      }
+
+      if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
+
+      // 1. ADVENTURE WORLD
+      if (activeMode === 'adventure' && advData && rig) {
+        const activeRun = !trapped;
+        const speed = activeRun ? advSpeed * (1 + Math.min(0.55, sessionScore / 850)) : 0;
+
+        advData.trackTex.offset.y -= dt * speed * 0.16;
+        for (const arch of advData.arches) {
+          arch.position.z += dt * speed;
+          if (arch.position.z > 12) arch.position.z -= 132;
+        }
+
+        const targetX = laneXs[laneIndex];
+        const prevX = actorX;
+        actorX = THREE.MathUtils.damp(actorX, targetX, 13, dt);
+        if (actorY > 0 || actorVelY > 0) {
+          actorY += actorVelY * dt;
+          actorVelY -= 25 * dt;
+          if (actorY <= 0) {
+            actorY = 0;
+            actorVelY = 0;
+          }
+        }
+
+        for (const orb of advData.orbs) {
+          orb.position.z += dt * speed;
+          orb.rotation.y += dt * 2.5;
+          if (orb.position.z > 9) {
+            orb.position.z -= 105;
+            orb.position.x = laneXs[Math.floor(Math.random() * 3)];
+            orb.visible = true;
+          }
+          if (activeRun && orb.visible) {
+            const dist = Math.hypot(orb.position.x - actorX, orb.position.z - actorZ);
+            if (dist < magnetRadius + 0.5 && actorY < 1.9) {
+              orb.visible = false;
+              sessionScore += 15;
+              combo++;
+              gameSynth.play('collect');
+              callbacksRef.current.onCollectPoints(15, 'orb');
+            }
+          }
+        }
+
+        for (const trap of advData.traps) {
+          trap.position.z += dt * speed;
+          if (trap.position.z > 9) {
+            trap.position.z -= 96;
+            trap.position.x = laneXs[Math.floor(Math.random() * 3)];
+          }
+          if (activeRun && invulnTimer <= 0) {
+            const dx = Math.abs(trap.position.x - actorX);
+            const dz = Math.abs(trap.position.z - actorZ);
+            if (dx < 1.05 && dz < 0.85 && actorY < 1.1) {
+              hearts = Math.max(0, hearts - 1);
+              combo = 0;
+              invulnTimer = 1.25;
+              gameSynth.play('trap');
+              if (hearts <= 0) trapped = true;
+            }
+          }
+        }
+
+        rig.root.position.set(actorX, actorY, actorZ);
+        rig.root.rotation.y = Math.PI;
+        rig.shieldRing.visible = invulnTimer > 0 || hearts > 1;
+        const lean = THREE.MathUtils.clamp((prevX - actorX) * 10, -1, 1);
+        animateCharacterRig(rig, elapsed, activeRun ? 1.15 : 0, actorY > 0.08, lean, curSave.reducedMotion);
+
+        const camDist = curSave.cameraMode === 'wide' ? 10.5 : 7.8;
+        const camH = curSave.cameraMode === 'wide' ? 5.6 : 4.2;
+        _camTarget.set(actorX * 0.55, camH + actorY * 0.35, camDist);
+        _camLook.set(actorX * 0.35, 1.4, -10);
+        camera.position.lerp(_camTarget, 1 - Math.exp(-8 * dt));
+        camera.lookAt(_camLook);
+        emitHud(elapsed, speed * 3.2);
+      }
+
+      // 2. EXPLORATION WORLD
+      else if (activeMode === 'openworld' && openData && rig) {
+        let inX =
+          (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) -
+          (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) +
+          vIn.moveX;
+        let inZ =
+          (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) -
+          (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) +
+          vIn.moveY;
+        const len = Math.hypot(inX, inZ);
+        if (len > 1) {
+          inX /= len;
+          inZ /= len;
+        }
+        const moveSpd = 9.2 * speedMult;
+        actorX = THREE.MathUtils.clamp(actorX + inX * moveSpd * dt, -52, 52);
+        actorZ = THREE.MathUtils.clamp(actorZ + inZ * moveSpd * dt, -42, 48);
+
+        if (actorY > 0 || actorVelY > 0) {
+          actorY += actorVelY * dt;
+          actorVelY -= 25 * dt;
+          if (actorY <= 0) {
+            actorY = 0;
+            actorVelY = 0;
+          }
+        }
+        if (len > 0.05) {
+          const targetYaw = Math.atan2(inX, inZ);
+          let diff = targetYaw - actorYaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          actorYaw += diff * Math.min(1, dt * 10);
+        }
+
+        rig.root.position.set(actorX, actorY, actorZ);
+        rig.root.rotation.y = actorYaw;
+        animateCharacterRig(rig, elapsed, Math.min(1, len), actorY > 0.08, 0, curSave.reducedMotion);
+
+        for (const rg of openData.relics) {
+          const idx = rg.userData.relicIdx as number;
+          if (!collectedRelicSet.has(idx)) {
+            rg.rotation.y += dt * 1.8;
+            if (Math.hypot(rg.position.x - actorX, rg.position.z - actorZ) < magnetRadius + 0.65) {
+              collectedRelicSet.add(idx);
+              rg.visible = false;
+              sessionScore += 45;
+              gameSynth.play('collect');
+              callbacksRef.current.onCollectPoints(45, 'relic');
+            }
+          }
+        }
+
+        let nearNpcId = '';
+        for (const n of openData.npcGroups) {
+          n.ring.rotation.z = elapsed * 0.8;
+          const d = Math.hypot(n.group.position.x - actorX, n.group.position.z - actorZ);
+          if (d < 3.4) {
+            nearNpcId = n.id;
+            const npcInfo = OASIS_NPCS.find((x) => x.id === n.id);
+            if (npcInfo) {
+              activePrompt.bn = `${npcInfo.nameBn} (${npcInfo.titleBn}): “${npcInfo.dialogueBn}”`;
+              activePrompt.en = `${npcInfo.nameEn} (${npcInfo.titleEn}): "${npcInfo.dialogueEn}"`;
+            }
+            if (lastNearestNpc !== n.id) {
+              callbacksRef.current.onMeetNpc(n.id);
+              gameSynth.play('puzzle');
+            }
+            break;
+          }
+        }
+        if (!nearNpcId && collectedRelicSet.size < openData.relics.length) {
+          activePrompt.bn = null;
+          activePrompt.en = null;
+        }
+        lastNearestNpc = nearNpcId;
+
+        const cDist = curSave.cameraMode === 'wide' ? 14 : 9.6;
+        const cHeight = curSave.cameraMode === 'wide' ? 8.5 : 5.4;
+        _camTarget.set(actorX, cHeight, actorZ + cDist);
+        _camLook.set(actorX, 1.4, actorZ - 2);
+        camera.position.lerp(_camTarget, 1 - Math.exp(-6.5 * dt));
+        camera.lookAt(_camLook);
+        emitHud(elapsed, len * 18);
+      }
+
+      // 3. RACING WORLD
+      else if (activeMode === 'racing' && raceData && glider) {
+        if (!victory) {
+          raceLapTime += dt;
+          const accel =
+            (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) -
+            (keys['KeyS'] || keys['ArrowDown'] ? 0.8 : 0) +
+            (vIn.moveY < -0.2 ? 1 : vIn.moveY > 0.2 ? -0.6 : 0);
+          const steer =
+            (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) -
+            (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) +
+            vIn.moveX;
+
+          if (boostTimer > 0) boostTimer = Math.max(0, boostTimer - dt);
+          const maxAngSpeed = 0.76 * speedMult * (boostTimer > 0 ? 1.48 : 1.0);
+          if (accel > 0) {
+            raceAngularSpeed = THREE.MathUtils.damp(raceAngularSpeed, maxAngSpeed, 2.5, dt);
+          } else if (accel < 0) {
+            raceAngularSpeed = THREE.MathUtils.damp(raceAngularSpeed, 0.12, 4.5, dt);
+          } else {
+            raceAngularSpeed = THREE.MathUtils.damp(raceAngularSpeed, 0.35 * speedMult, 1.6, dt);
+          }
+
+          raceAngle += raceAngularSpeed * dt;
+          raceRadiusOffset = THREE.MathUtils.clamp(
+            raceRadiusOffset + steer * 9.5 * dt,
+            -(raceData.trackHalfWidth - 1.2),
+            raceData.trackHalfWidth - 1.2
+          );
+
+          const r = raceData.trackRadius + raceRadiusOffset;
+          const gx = Math.cos(raceAngle) * r;
+          const gz = Math.sin(raceAngle) * r;
+          glider.position.set(gx, 0.25 + Math.sin(elapsed * 6) * 0.05, gz);
+          glider.rotation.y = -raceAngle;
+          glider.rotation.z = -steer * 0.24;
+
+          for (const pad of raceData.boostPads) {
+            if (Math.hypot(pad.x - gx, pad.z - gz) < 3.4 && boostTimer <= 0.1) {
+              boostTimer = 1.8;
+              sessionScore += 25;
+              gameSynth.play('boost');
+              callbacksRef.current.onCollectPoints(25, 'orb');
+            }
+          }
+
+          const nextCp = (raceCheckpointIdx + 1) % raceData.checkpoints.length;
+          const cp = raceData.checkpoints[nextCp];
+          if (Math.hypot(cp.x - gx, cp.z - gz) < 7.2) {
+            raceCheckpointIdx = nextCp;
+            if (nextCp === 0) {
+              if (raceLap >= totalLaps) {
+                victory = true;
+                sessionScore += 180;
+                gameSynth.play('win');
+                callbacksRef.current.onCollectPoints(180, 'race');
+                callbacksRef.current.onRaceFinish(raceLapTime);
+              } else {
+                raceLap++;
+                gameSynth.play('collect');
+              }
+            }
+          }
+
+          const targetFov = boostTimer > 0 ? 74 : 60 + (raceAngularSpeed / 0.85) * 8;
+          camera.fov = THREE.MathUtils.damp(camera.fov, targetFov, 5, dt);
+          camera.updateProjectionMatrix();
+
+          const backAngle = raceAngle - 0.18;
+          const camR = r + 1.5;
+          _camTarget.set(Math.cos(backAngle) * camR, 4.1, Math.sin(backAngle) * camR);
+          const lookAngle = raceAngle + 0.12;
+          _camLook.set(Math.cos(lookAngle) * r, 1.1, Math.sin(lookAngle) * r);
+          camera.position.lerp(_camTarget, 1 - Math.exp(-9 * dt));
+          camera.lookAt(_camLook);
+        }
+        emitHud(elapsed, raceAngularSpeed * 220);
+      }
+
+      // 4. PUZZLE WORLD
+      else if (activeMode === 'puzzle' && puzzleData && rig) {
+        if (puzzleShowing) {
+          puzzleRevealTimer += dt;
+          const slot = Math.floor(puzzleRevealTimer / 0.78);
+          for (const p of puzzleData.pillars) {
+            const mat = p.crystal.material as THREE.MeshStandardMaterial;
+            mat.emissiveIntensity = 0.25;
+            p.crystal.position.y = 2.35 + Math.sin(elapsed * 2 + p.index) * 0.12;
+            p.crystal.rotation.y += dt * 1.1;
+          }
+          if (slot < puzzleSequence.length) {
+            const activePillar = puzzleSequence[slot];
+            const subPhase = (puzzleRevealTimer % 0.78) / 0.78;
+            if (subPhase < 0.68) {
+              const p = puzzleData.pillars[activePillar];
+              (p.crystal.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.65;
+              p.crystal.scale.setScalar(1.18);
+            } else {
+              for (const p of puzzleData.pillars) p.crystal.scale.setScalar(1);
+            }
+          } else {
+            puzzleShowing = false;
+            for (const p of puzzleData.pillars) p.crystal.scale.setScalar(1);
+            activePrompt.bn = `এবার একই ক্রমে ${puzzleSequence.length}টি স্তম্ভে ক্লিক করুন!`;
+            activePrompt.en = `Now click the ${puzzleSequence.length} pillars in exact order!`;
+          }
+        } else {
+          for (const p of puzzleData.pillars) {
+            p.crystal.position.y = 2.35 + Math.sin(elapsed * 2 + p.index) * 0.12;
+            p.crystal.rotation.y += dt * 1.1;
+          }
+        }
+
+        const pMat = puzzleData.portalCore.material as THREE.MeshStandardMaterial;
+        pMat.emissiveIntensity = victory ? 1.7 : 0.45;
+
+        rig.root.position.set(0, 0, 7);
+        rig.root.rotation.y = Math.PI;
+        animateCharacterRig(rig, elapsed, 0, false, 0, curSave.reducedMotion);
+
+        _camTarget.set(
+          Math.sin(eduAzimuth) * 14.5,
+          6.2 + eduElevation * 4,
+          Math.cos(eduAzimuth) * 14.5
+        );
+        _camLook.set(0, 1.8, -1.5);
+        camera.position.lerp(_camTarget, 1 - Math.exp(-6 * dt));
+        camera.lookAt(_camLook);
+        emitHud(elapsed, 0);
+      }
+
+      // 5. CREATIVE SANDBOX WORLD
+      else if (activeMode === 'creative' && creativeData && rig) {
+        let inX =
+          (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) -
+          (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) +
+          vIn.moveX;
+        let inZ =
+          (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) -
+          (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) +
+          vIn.moveY;
+        const len = Math.hypot(inX, inZ);
+        if (len > 1) {
+          inX /= len;
+          inZ /= len;
+        }
+        const spd = 8.6 * speedMult;
+        actorX = THREE.MathUtils.clamp(actorX + inX * spd * dt, -38, 38);
+        actorZ = THREE.MathUtils.clamp(actorZ + inZ * spd * dt, -38, 38);
+
+        if (actorY > 0 || actorVelY > 0) {
+          actorY += actorVelY * dt;
+          actorVelY -= 25 * dt;
+          if (actorY <= 0) {
+            actorY = 0;
+            actorVelY = 0;
+          }
+        }
+        if (len > 0.05) {
+          const targetYaw = Math.atan2(inX, inZ);
+          let diff = targetYaw - actorYaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          actorYaw += diff * Math.min(1, dt * 10);
+        }
+
+        rig.root.position.set(actorX, actorY, actorZ);
+        rig.root.rotation.y = actorYaw;
+        animateCharacterRig(rig, elapsed, Math.min(1, len), actorY > 0.08, 0, curSave.reducedMotion);
+
+        // Placement preview ring 3.2 units ahead of character
+        creativeData.cursorRing.position.set(
+          actorX + Math.sin(actorYaw) * 3.2,
+          0.05,
+          actorZ + Math.cos(actorYaw) * 3.2
+        );
+        creativeData.cursorRing.rotation.z = elapsed * 1.1;
+
+        const cDist = curSave.cameraMode === 'wide' ? 15 : 10.5;
+        const cHeight = curSave.cameraMode === 'wide' ? 9.5 : 6.0;
+        _camTarget.set(actorX, cHeight, actorZ + cDist);
+        _camLook.set(actorX, 1.2, actorZ - 1.5);
+        camera.position.lerp(_camTarget, 1 - Math.exp(-6.5 * dt));
+        camera.lookAt(_camLook);
+        emitHud(elapsed, len * 16);
+      }
+
+      // 6. EDUCATIONAL DISCOVERY WORLD
+      else if (activeMode === 'education' && eduData) {
+        for (const body of eduData.bodies) {
+          if (body.orbitRadius > 0) {
+            const ang = elapsed * body.orbitSpeed;
+            body.mesh.position.set(
+              Math.cos(ang) * body.orbitRadius,
+              1.6,
+              Math.sin(ang) * body.orbitRadius
+            );
+          }
+          body.mesh.rotation.y += dt * 0.45;
+        }
+        if (!isDragging && !curSave.reducedMotion) {
+          eduAzimuth += dt * 0.08;
+        }
+        _camTarget.set(
+          Math.cos(eduElevation) * Math.sin(eduAzimuth) * eduDistance,
+          Math.sin(eduElevation) * eduDistance + 2,
+          Math.cos(eduElevation) * Math.cos(eduAzimuth) * eduDistance
+        );
+        _camLook.set(0, 1.4, 0);
+        camera.position.lerp(_camTarget, 1 - Math.exp(-5.5 * dt));
+        camera.lookAt(_camLook);
+        emitHud(elapsed, 0);
+      }
+
+      // 7. MULTIPLAYER HUB
+      else if (activeMode === 'multiplayer' && rig) {
+        for (const b of mpBeacons) {
+          b.rotation.y += dt * 1.4;
+          b.position.y = 2.2 + Math.sin(elapsed * 2 + b.position.x) * 0.16;
+        }
+        rig.root.position.set(0, 0, 2);
+        rig.root.rotation.y = Math.sin(elapsed * 0.4) * 0.25;
+        animateCharacterRig(rig, elapsed, 0, false, 0, curSave.reducedMotion);
+        _camTarget.set(
+          Math.sin(eduAzimuth) * 12,
+          4.8 + eduElevation * 3,
+          Math.cos(eduAzimuth) * 12
+        );
+        _camLook.set(0, 1.4, 0);
+        camera.position.lerp(_camTarget, 1 - Math.exp(-6 * dt));
+        camera.lookAt(_camLook);
+        emitHud(elapsed, 0);
+      }
+
+      if (elapsed - lastHudEmit > 0.22) {
+        emitHud(elapsed, 0);
+      }
+
+      renderer.render(scene, camera);
+
+      if (!firstFrameSignaled) {
+        firstFrameSignaled = true;
+        setSceneReady(true);
+      }
+
+      if (isSoftwareGl) {
+        afterDraw(tick);
+      } else {
+        frameId = requestAnimationFrame(tick);
+      }
+    };
+
+    const scheduleLoop = () => {
+      if (disposed || backgroundPaused) return;
+      frameId = requestAnimationFrame(tick);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        backgroundPaused = true;
+        setIsPausedBg(true);
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
+        gameSynth.setBackgroundPaused(true);
+      } else {
+        backgroundPaused = false;
+        setIsPausedBg(false);
+        lastTickMs = performance.now();
+        gameSynth.setBackgroundPaused(false);
+        scheduleLoop();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('resize', onResize);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    canvas.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    canvas.addEventListener('wheel', onWheel, { passive: true });
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
+
+    scheduleLoop();
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(frameId);
+      clearTimeout(frameId);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
+      disposeObjectTree(scene);
+      envTex.dispose();
+      renderer.dispose();
+      if (canvas.parentElement === container) {
+        container.removeChild(canvas);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    sceneControlRef.current?.rebuildWorld(mode);
+  }, [mode, restartNonce]);
+
+  useEffect(() => {
+    sceneControlRef.current?.rebuildAvatar();
+  }, [save.selectedCharacter, save.selectedOutfit, save.selectedAccessory]);
+
+  useEffect(() => {
+    sceneControlRef.current?.applyGraphics(save.graphics);
+  }, [save.graphics]);
+
+  useEffect(() => {
+    if (mode === 'creative') {
+      sceneControlRef.current?.syncCreative(save.creativeStructures);
+    }
+  }, [mode, save.creativeStructures]);
+
+  if (webglError) {
+    return (
+      <div className="flex h-full w-full items-center justify-center bg-[#06162D] p-8 text-center text-white">
+        <div className="max-w-md space-y-3 rounded-2xl border border-cyan-500/30 bg-[#0A2040] p-6">
+          <h3 className="text-lg font-bold">3D Graphics Context Unavailable</h3>
+          <p className="text-sm text-cyan-100/80">
+            WebGL 3D rendering could not initialize or was suspended on this device. You can still
+            browse Qalbe Salim companion features or reload to retry hardware acceleration.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative h-full w-full select-none touch-none">
+      <div ref={mountRef} className="h-full w-full" />
+      {(!sceneReady || isPausedBg) && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#06162D]/90 text-center">
+          <div className="rounded-2xl border border-cyan-400/30 bg-[#0A1F40] px-6 py-4 text-sm font-bold text-cyan-100 shadow-xl">
+            {isPausedBg
+              ? save.language === 'bn'
+                ? 'ব্যাকগ্রাউন্ডে বিরতি — ফিরে এলে ৩ডি সিন চালু হবে'
+                : 'Paused in background'
+              : save.language === 'bn'
+                ? '৩ডি ওয়ার্ল্ড প্রস্তুত হচ্ছে...'
+                : 'Initializing 3D World...'}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

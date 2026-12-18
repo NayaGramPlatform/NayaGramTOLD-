@@ -3,6 +3,7 @@ import {
   BookHeart,
   BookOpen,
   Code2,
+  Gamepad2,
   HeartHandshake,
   Home,
   Moon,
@@ -11,6 +12,9 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { GameModeId } from './qsworld/types';
+import { QSGamingHome } from './qsworld/components/QSGamingHome';
+import { QSWorldApp } from './qsworld/components/QSWorldApp';
 import {
   DiaryEntry,
   deleteDiaryEntry,
@@ -35,7 +39,7 @@ import { FlutterCodeModal } from './qalbe/components/FlutterCodeModal';
 import { OfflineIndicator, PWAInstallButton } from './qalbe/components/PWAInstallButton';
 import { isSoundEnabled, playClickSound, setSoundEnabled } from './qalbe/engine/soundEngine';
 
-type MainTab = 'home' | 'library' | 'family' | 'namaz' | 'diary';
+type MainTab = 'home' | 'library' | 'family' | 'namaz' | 'diary' | 'qsworld';
 
 const THEME_STORAGE_KEY = 'qalbe_salim_theme_v1';
 
@@ -43,6 +47,7 @@ export default function App() {
   const [vault, setVault] = useState<QalbeVaultState>(() => loadVaultState());
   const [diaryEntries, setDiaryEntries] = useState<DiaryEntry[]>([]);
   const [activeTab, setActiveTab] = useState<MainTab>('home');
+  const [active3DMode, setActive3DMode] = useState<GameModeId | null>(null);
   const [taqwaOpen, setTaqwaOpen] = useState(false);
   const [qiblaOpen, setQiblaOpen] = useState(false);
   const [flutterModalOpen, setFlutterModalOpen] = useState(false);
@@ -202,6 +207,22 @@ export default function App() {
     );
   }
 
+  if (active3DMode) {
+    return (
+      <QSWorldApp
+        initialMode={active3DMode}
+        onExitToGamingHome={() => {
+          setActive3DMode(null);
+          setActiveTab('qsworld');
+        }}
+        onExitToCompanion={() => {
+          setActive3DMode(null);
+          setActiveTab('home');
+        }}
+      />
+    );
+  }
+
   const navItems: {
     id: MainTab;
     labelBn: string;
@@ -213,6 +234,7 @@ export default function App() {
     { id: 'family', labelBn: 'পরিবার ও সুন্নাহ', mobileLabelBn: 'পরিবার', icon: HeartHandshake },
     { id: 'namaz', labelBn: 'নামাজ ও তাসবিহ', mobileLabelBn: 'নামাজ', icon: MoonStar },
     { id: 'diary', labelBn: 'ডায়েরি ও দোয়া', mobileLabelBn: 'ডায়েরি', icon: BookHeart },
+    { id: 'qsworld', labelBn: 'QS World', mobileLabelBn: 'গেম', icon: Gamepad2 },
   ];
 
   const handleSelectTab = (tab: MainTab) => {
@@ -373,6 +395,13 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'qsworld' && (
+          <QSGamingHome
+            onLaunchWorld={(mode) => setActive3DMode(mode)}
+            onBackToQalbeSalim={() => setActiveTab('home')}
+          />
+        )}
+
         {/* Quiet Footer */}
         <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-[#DCE8F5] pt-5 text-xs text-[#54708C] dark:border-[#183154] dark:text-[#8FB0D2]">
           <span>
@@ -394,7 +423,7 @@ export default function App() {
         className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#CEE1F6] bg-white/95 backdrop-blur-md pb-safe dark:border-[#1B3763] dark:bg-[#07152C]/95 md:hidden"
         aria-label="মোবাইল নেভিগেশন"
       >
-        <div className="grid h-16 grid-cols-5 items-center">
+        <div className="grid h-16 grid-cols-6 items-center">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
