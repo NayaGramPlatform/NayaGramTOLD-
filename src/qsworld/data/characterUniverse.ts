@@ -69,8 +69,8 @@ export const CHARACTER_STORIES: Record<CharacterId, CharacterStoryProfile> = {
     worldSpecialty: 'racing',
     objectiveBn: 'বোরাক সার্কিটের বুস্ট-প্যাড ও ন্যানো-অরব প্রযুক্তি সচল রাখা',
     objectiveEn: 'Tune the Borak Circuit hover-boosters and stabilize relic energy beacons',
-    allySynergyBn: 'জায়েন + সামি: টার্বো গ্লাইডার ও ক্রিয়েটিভ স্ট্রাকচার টিউনিং',
-    allySynergyEn: 'Zayn + Sami: Engineered structures & extended hover-glide boosts',
+    allySynergyBn: 'জায়েন + সামিয়া: টার্বো গ্লাইডার ও ক্রিয়েটিভ স্ট্রাকচার টিউনিং',
+    allySynergyEn: 'Zayn + Samia: Engineered structures & extended hover-glide boosts',
     oasisSpot: { x: -12, z: 12 },
     companionReplyBn:
       'জায়েন বলছে: “আমার রিস্ট ভাইজর দেখাচ্ছে উপত্যকার কোণে ৬টি শক্তি-রিলিক সক্রিয় আছে!”',
@@ -97,19 +97,19 @@ export const CHARACTER_STORIES: Record<CharacterId, CharacterStoryProfile> = {
   sami: {
     id: 'sami',
     greetingBn:
-      'চলো তৈরি করি! আমি সামি—নতুন খিলান, মণ্ডপ আর স্বপ্নের উদ্যান গড়তে আমার টুলকিট সবসময় রেডি!',
+      'আসসালামু আলাইকুম! আমি সামিয়া—নতুন খিলান, মণ্ডপ আর স্বপ্নের উদ্যান গড়তে আমার টুলকিট ও কম্পাস সবসময় প্রস্তুত!',
     greetingEn:
-      'Let us build something wonderful! I am Sami—my creative toolkit is ready for new arches and courtyards!',
+      'Assalamu Alaikum! I am Samia—my creative toolkit and emerald cape are ready for new arches and courtyards!',
     worldSpecialty: 'creative',
     objectiveBn: 'নূর ওয়েসিস প্লাজা পুনর্নির্মাণ ও বন্ধুদের জন্য মিলনচত্বর তৈরি করা',
     objectiveEn: 'Rebuild Noor Oasis Plaza and craft welcoming gathering pavilions',
-    allySynergyBn: 'সামি + জায়েন: দ্রুত নির্মাণের জন্য ৩ডি প্রিসিশন গাইড',
-    allySynergyEn: 'Sami + Zayn: Precision holographic grid placement in Creative World',
+    allySynergyBn: 'সামিয়া + জায়েন: দ্রুত নির্মাণের জন্য ৩ডি প্রিসিশন গাইড',
+    allySynergyEn: 'Samia + Zayn: Precision holographic grid placement in Creative World',
     oasisSpot: { x: 4, z: -18 },
     companionReplyBn:
-      'সামি বলছে: “তুমি ক্রিয়েটিভ ওয়ার্ল্ডে নতুন ফোয়ারা বসালে পুরো ওয়েসিস উদ্যান আলোকিত হয়ে উঠবে!”',
+      'সামিয়া বলছে: “তুমি ক্রিয়েটিভ ওয়ার্ল্ডে নতুন ফোয়ারা বসালে পুরো ওয়েসিস উদ্যান আলোকিত হয়ে উঠবে!”',
     companionReplyEn:
-      'Sami says: “Try placing a rotating courtyard or fountain in Creative World—every build persists!”',
+      'Samia says: “Try placing a rotating courtyard or fountain in Creative World—every build persists!”',
   },
 };
 
@@ -146,9 +146,9 @@ export const INTERCONNECTED_STORY_CHAPTERS: InterconnectedChapter[] = [
     partnerCharacter: 'sami',
     world: 'racing',
     dialogueBn:
-      'জায়েন গ্লাইডার টিউন করে আর সামি প্লাজার তোরণ সাজায় যাতে পাঁচ বন্ধুই এক সাথে উদযাপন করতে পারে।',
+      'জায়েন গ্লাইডার টিউন করে আর সামিয়া প্লাজার তোরণ সাজায় যাতে পাঁচ বন্ধুই এক সাথে উদযাপন করতে পারে।',
     dialogueEn:
-      'Zayn tunes the hover-circuit boosters while Sami restores the courtyard ahead of the team gathering.',
+      'Zayn tunes the hover-circuit boosters while Samia restores the courtyard ahead of the team gathering.',
   },
 ];
 

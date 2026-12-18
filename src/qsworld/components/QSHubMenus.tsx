@@ -224,24 +224,33 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                             : 'border-slate-700/80 bg-[#091B38] hover:border-slate-500'
                         }`}
                       >
-                        <div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-base font-bold text-white">
-                              {isBn ? char.nameBn : char.nameEn}
-                            </span>
-                            {selected && (
-                              <span className="flex items-center gap-1 rounded-md bg-emerald-600/90 px-2 py-0.5 text-[11px] font-bold text-white">
-                                <Check className="h-3 w-3" />
-                                {isBn ? 'নির্বাচিত' : 'Active'}
+                        <div className="flex gap-3">
+                          <div className="h-24 w-18 shrink-0 overflow-hidden rounded-lg border border-cyan-400/25 bg-white p-1">
+                            <img
+                              src={char.portraitUrl}
+                              alt={isBn ? char.nameBn : char.nameEn}
+                              className="h-full w-full object-contain"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-base font-bold text-white">
+                                {isBn ? char.nameBn : char.nameEn}
                               </span>
-                            )}
+                              {selected && (
+                                <span className="flex items-center gap-1 rounded-md bg-emerald-600/90 px-2 py-0.5 text-[11px] font-bold text-white">
+                                  <Check className="h-3 w-3" />
+                                  {isBn ? 'নির্বাচিত' : 'Active'}
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 text-xs font-semibold text-cyan-300">
+                              {isBn ? char.roleBn : char.roleEn}
+                            </div>
+                            <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                              {isBn ? char.backstoryBn : char.backstoryEn}
+                            </p>
                           </div>
-                          <div className="mt-0.5 text-xs font-semibold text-cyan-300">
-                            {isBn ? char.roleBn : char.roleEn}
-                          </div>
-                          <p className="mt-2 text-xs leading-relaxed text-slate-300">
-                            {isBn ? char.backstoryBn : char.backstoryEn}
-                          </p>
                         </div>
                         <div className="mt-3 flex items-center gap-2 rounded-lg bg-[#061329] px-3 py-1.5 text-xs font-semibold text-emerald-300">
                           <Sparkles className="h-3.5 w-3.5 shrink-0" />

@@ -220,9 +220,16 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
           {/* Player Snapshot + Live 3D Character Preview */}
           <div className="w-full shrink-0 rounded-2xl border border-white/20 bg-[#061838]/85 p-4 lg:w-80">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-cyan-300">
-                {save.playerName}
-              </span>
+              <div className="flex items-center gap-2">
+                <img
+                  src={activeHero.portraitUrl}
+                  alt={isBn ? activeHero.nameBn : activeHero.nameEn}
+                  className="h-8 w-8 rounded-full bg-white object-contain p-0.5 ring-1 ring-cyan-300/60"
+                />
+                <span className="text-xs font-bold text-cyan-300">
+                  {save.playerName}
+                </span>
+              </div>
               <span className="text-xs font-extrabold text-emerald-300 tabular-nums">
                 Lv {fmt(levelInfo.level)}
               </span>
@@ -510,20 +517,35 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
                 </button>
               </div>
 
-              <div className="h-72 w-full sm:h-80">
-                <QSCharacterPreview
-                  characterId={save.selectedCharacter}
-                  outfitId={save.selectedOutfit}
-                  accessoryId={save.selectedAccessory}
-                  customization={save.customization}
-                  graphics={save.graphics}
-                  animState={previewAnim}
-                  expression={previewExpr}
-                  interactiveControls={true}
-                  reducedMotion={save.reducedMotion}
-                  label={`${activeHero.codeName} · ${isBn ? activeHero.nameBn : activeHero.nameEn}`}
-                  className="h-full w-full"
-                />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+                <div className="h-72 sm:col-span-8 sm:h-80">
+                  <QSCharacterPreview
+                    characterId={save.selectedCharacter}
+                    outfitId={save.selectedOutfit}
+                    accessoryId={save.selectedAccessory}
+                    customization={save.customization}
+                    graphics={save.graphics}
+                    animState={previewAnim}
+                    expression={previewExpr}
+                    interactiveControls={true}
+                    reducedMotion={save.reducedMotion}
+                    label={`${activeHero.codeName} · ${isBn ? activeHero.nameBn : activeHero.nameEn}`}
+                    className="h-full w-full"
+                  />
+                </div>
+                <div className="flex flex-col items-center justify-between rounded-2xl border border-[#CEE1F6] bg-white p-2.5 shadow-inner dark:border-[#1B3763] sm:col-span-4 sm:h-80">
+                  <span className="text-[10px] font-extrabold tracking-wide text-[#0891B2]">
+                    {isBn ? 'আসল চরিত্র আর্ট' : 'OFFICIAL CHARACTER'}
+                  </span>
+                  <img
+                    src={activeHero.portraitUrl}
+                    alt={isBn ? activeHero.nameBn : activeHero.nameEn}
+                    className="h-52 w-full object-contain sm:h-64"
+                  />
+                  <span className="text-center text-[11px] font-bold text-[#081D38]">
+                    {isBn ? activeHero.nameBn.split(' ')[0] : activeHero.nameEn.split(' ')[0]}
+                  </span>
+                </div>
               </div>
 
               {/* Voice Greeting & Live Lip-Sync Subtitle Box */}
@@ -668,32 +690,43 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
                           : 'border-[#CEE1F6] bg-[#F5FAFF] hover:border-cyan-400 dark:border-[#1B3763] dark:bg-[#08172E]'
                       }`}
                     >
-                      <div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-extrabold tracking-wider text-[#0891B2] dark:text-cyan-300">
-                            {char.codeName}
-                          </span>
-                          {selected && (
-                            <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-300">
-                              <Check className="h-3.5 w-3.5" />
-                              {isBn ? 'সক্রিয়' : 'Active'}
+                      <div className="flex gap-3">
+                        <div className="h-28 w-20 shrink-0 overflow-hidden rounded-xl border border-[#D4E6F9] bg-white p-1 dark:border-[#1E3B68]">
+                          <img
+                            src={char.portraitUrl}
+                            alt={isBn ? char.nameBn : char.nameEn}
+                            className="h-full w-full object-contain"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-extrabold tracking-wider text-[#0891B2] dark:text-cyan-300">
+                              {char.codeName}
                             </span>
-                          )}
+                            {selected && (
+                              <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-300">
+                                <Check className="h-3.5 w-3.5" />
+                                {isBn ? 'সক্রিয়' : 'Active'}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 text-base font-extrabold text-[#081D38] dark:text-white">
+                            {isBn ? char.nameBn : char.nameEn}
+                          </div>
+                          <div className="mt-0.5 text-xs font-bold text-[#1D4ED8] dark:text-cyan-200">
+                            {isBn ? char.roleBn : char.roleEn}
+                          </div>
+                          <p className="mt-1.5 text-xs leading-relaxed text-[#355678] dark:text-[#A9C2DD]">
+                            {isBn ? char.backstoryBn : char.backstoryEn}
+                          </p>
                         </div>
-                        <div className="mt-0.5 text-base font-extrabold text-[#081D38] dark:text-white">
-                          {isBn ? char.nameBn : char.nameEn}
-                        </div>
-                        <div className="mt-0.5 text-xs font-bold text-[#1D4ED8] dark:text-cyan-200">
-                          {isBn ? char.roleBn : char.roleEn}
-                        </div>
-                        <p className="mt-2 text-xs leading-relaxed text-[#355678] dark:text-[#A9C2DD]">
-                          {isBn ? char.backstoryBn : char.backstoryEn}
-                        </p>
-                        <div className="mt-2 rounded-lg bg-white/80 px-2.5 py-1.5 text-[11px] text-[#355678] dark:bg-[#041026] dark:text-sky-200">
+                      </div>
+                      <div className="mt-2.5 space-y-1.5">
+                        <div className="rounded-lg bg-white/80 px-2.5 py-1.5 text-[11px] text-[#355678] dark:bg-[#041026] dark:text-sky-200">
                           <strong>{isBn ? 'স্বভাব: ' : 'Trait: '}</strong>
                           {isBn ? char.personalityBn : char.personalityEn}
                         </div>
-                        <div className="mt-1.5 text-[11px] text-[#4D6988] dark:text-[#9CB7D4]">
+                        <div className="text-[11px] text-[#4D6988] dark:text-[#9CB7D4]">
                           <strong>{isBn ? 'লক্ষ্য: ' : 'Goal: '}</strong>
                           {isBn ? story.objectiveBn : story.objectiveEn}
                         </div>

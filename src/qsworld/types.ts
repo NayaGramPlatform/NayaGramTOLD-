@@ -151,6 +151,7 @@ export interface CharacterProfile {
   boostBonusSec: number;
   puzzleBonusSec: number;
   headgear: 'styled_hair' | 'modest_hijab' | 'tech_hair' | 'braid_band' | 'builder_crop';
+  portraitUrl: string;
   voice: CharacterVoiceProfile;
 }
 
