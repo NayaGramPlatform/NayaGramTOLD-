@@ -1,0 +1,48 @@
+name: qalbe_salim
+description: "Qalbe Salim - ক্বালবে সালীম | প্রশান্ত হৃদয়ের সঙ্গী (100% Offline, Privacy-First Flagship Islamic App)"
+publish_to: 'none'
+version: 3.4.28+29
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.3.3
+  local_auth: ^2.3.0
+  crypto: ^3.0.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/qalbe_salim_logo.png
+    - assets/images/characters/rayan.png
+    - assets/images/characters/zayn.png
+    - assets/images/characters/aira.png
+    - assets/images/characters/mira.png
+    - assets/images/characters/samia.png
+    - assets/images/marital_love_hero.jpg
+    - assets/images/parenting_family_warmth.jpg
+    - assets/images/quran_science_cosmos.jpg
+    - assets/images/spiritual_audio_sanctuary.jpg
+    - assets/images/fajr_maghrib_adhkar_hero.jpg
+    - assets/images/daily_sunnah_routine_hero.jpg
+    - assets/images/islamic_baby_names_hero.jpg
+    - assets/images/tawheed_shirk_bidah_hero.jpg
+    - assets/images/noorani_qaida_hero.jpg
+    - assets/images/makhraj_guide_visual.jpg
+    - assets/images/qaida_book_hero.jpg
+    - assets/images/ruqyah_shariyyah_hero.jpg
+    - assets/images/home_asmaul_carousel_bg.jpg
+    - assets/images/about_qalbe_salim_hero.jpg
+    - assets/data/quran_114.json.gz
+    - assets/data/quran_wbw.json.gz
+    - assets/data/baby_names_560.json.gz
+    - assets/data/hadiths_360.json.gz
+    - assets/i18n/translations.json

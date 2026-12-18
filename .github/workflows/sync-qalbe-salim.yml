@@ -1,0 +1,48 @@
+name: Sync QalbeSalim (QSMaster)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'qalbe-salim-sync/**'
+      - '.github/workflows/sync-qalbe-salim.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: sync-qalbe-salim
+  cancel-in-progress: false
+
+jobs:
+  sync-qalbe-salim:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout NayaGramTOLD-
+        uses: actions/checkout@v4
+
+      - name: Sync qalbe-salim-sync payload to NayaGramPlatform/QalbeSalim (QSMaster)
+        env:
+          SYNC_TOKEN: ${{ secrets.QALBE_SYNC_TOKEN || secrets.NAYAGRAM_SYNC_TOKEN }}
+        run: |
+          if [ -z "$SYNC_TOKEN" ]; then
+            echo "::error::Secret NAYAGRAM_SYNC_TOKEN (or QALBE_SYNC_TOKEN) is missing in NayaGramTOLD- -> Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+          rm -rf /tmp/qalbe-salim
+          git clone --depth 1 --branch QSMaster "https://x-access-token:${SYNC_TOKEN}@github.com/NayaGramPlatform/QalbeSalim.git" /tmp/qalbe-salim
+          cp -Rf "$GITHUB_WORKSPACE/qalbe-salim-sync/." /tmp/qalbe-salim/
+
+          cd /tmp/qalbe-salim
+          python3 tools/build_content_engine.py
+          python3 tools/verify_localization.py
+
+          git config user.name "NayaGramPlatform"
+          git config user.email "nghuzayfa@gmail.com"
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo "NayaGramPlatform/QalbeSalim (QSMaster) is already up to date."
+          else
+            git commit -m "Release v3.4.28 QS (b29): Fix Surah Makki/Madani & text clipping, add 5 official QS World characters"
+            git push origin QSMaster
+          fi
