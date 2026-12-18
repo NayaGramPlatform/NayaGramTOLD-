@@ -1,14 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
   BookOpen,
   Camera,
   Check,
   ChevronDown,
   ChevronUp,
+  Compass,
   Copy,
   FolderOpen,
   Hammer,
@@ -63,6 +60,7 @@ import { characterVoice, VoicePlaybackState } from '../audio/characterVoice';
 import { gameSynth } from '../audio/soundSynth';
 import { QSViewport, VirtualInputState } from './QSViewport';
 import { HubOverlayTab, QSHubMenus } from './QSHubMenus';
+import { AstravaTouchControls } from './AstravaTouchControls';
 
 interface QSWorldAppProps {
   initialMode?: GameModeId;
@@ -92,11 +90,18 @@ const INITIAL_STATS: LiveSessionStats = {
   adventureCheckpoint: 0,
   adventureTotalCheckpoints: 3,
   adventureOrbsCollected: 0,
-  adventureOrbTarget: 12,
+  adventureOrbTarget: 24,
+  shrinesActivatedCount: 0,
+  shrinesTotalCount: 3,
   openRelicsCollected: 0,
-  openRelicsTotal: 6,
-  chapterBn: 'অধ্যায় ১ · ভোরের যাত্রা',
-  chapterEn: 'Chapter 1 · Dawn Trail',
+  openRelicsTotal: 8,
+  zoneNameBn: 'সিটাডেল উদ্যান',
+  zoneNameEn: 'Citadel Courtyard',
+  canInteract: false,
+  interactLabelBn: null,
+  interactLabelEn: null,
+  chapterBn: 'সিটাডেল উদ্যান',
+  chapterEn: 'Citadel Courtyard',
   objectiveBn: null,
   objectiveEn: null,
   promptBn: null,
@@ -115,7 +120,7 @@ const CREATIVE_PIECES: { id: CreativePropKind; bn: string; en: string }[] = [
   { id: 'courtyard', bn: 'চত্বর', en: 'Courtyard' },
 ];
 
-const CREATIVE_COLORS = ['#06B6D4', '#1D4ED8', '#059669', '#6D28D9', '#E11D48', '#F59E0B'];
+const CREATIVE_COLORS = ['#06B6D4', '#1D4ED8', '#10B981', '#6D28D9', '#0EA5E9', '#8B5CF6'];
 
 export const QSWorldApp: React.FC<QSWorldAppProps> = ({
   initialMode = 'adventure',
@@ -137,12 +142,22 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
   const [userPaused, setUserPaused] = useState(false);
   const [restartNonce, setRestartNonce] = useState(0);
   const [resumeSavedNonce, setResumeSavedNonce] = useState(initialResumeSaved ? 1 : 0);
-  const [dockOpen, setDockOpen] = useState(true);
+  const [dockOpen, setDockOpen] = useState(initialMode !== 'adventure');
   const [inspectedCosmosId, setInspectedCosmosId] = useState<string | null>(null);
-  const [roomCode, setRoomCode] = useState('QS-7429');
+  const [roomCode, setRoomCode] = useState('ASTR-7429');
   const [roomCopied, setRoomCopied] = useState(false);
   const [localCompanion, setLocalCompanion] = useState(true);
   const [archModalOpen, setArchModalOpen] = useState(false);
+
+  const [loadingState, setLoadingState] = useState<{
+    pct: number;
+    stageBn: string;
+    stageEn: string;
+  }>({
+    pct: 12,
+    stageBn: 'QS ASTRAVA ৩ডি ইঞ্জিন প্রস্তুত হচ্ছে...',
+    stageEn: 'Initializing QS ASTRAVA 3D Engine...',
+  });
 
   // Creative Editor State
   const [creativeKind, setCreativeKind] = useState<CreativePropKind>('arch');
@@ -167,6 +182,9 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
     crouching: false,
     sprintHeld: false,
     waveQueued: false,
+    interactQueued: false,
+    lookDeltaX: 0,
+    lookDeltaY: 0,
     laneDelta: 0,
     placeQueued: false,
     puzzlePickQueued: null,
@@ -188,8 +206,22 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
 
   useEffect(() => {
     persistGameSave(save);
-    gameSynth.configure(save.sfxEnabled, save.musicEnabled);
+    gameSynth.configure(save.sfxEnabled, save.musicEnabled, {
+      ambient: save.ambientEnabled,
+      sfxVolume: save.sfxVolume,
+      musicVolume: save.musicVolume,
+    });
   }, [save]);
+
+  useEffect(() => {
+    if (loadingState.pct >= 100) return;
+    const timer = window.setTimeout(() => {
+      setLoadingState((prev) =>
+        prev.pct < 100 ? { ...prev, pct: 100 } : prev
+      );
+    }, 3200);
+    return () => window.clearTimeout(timer);
+  }, [loadingState.pct]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -225,11 +257,11 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
       }
       if (next.adventureCompletions >= 1 && !unlocked.has('ach_adventure_champion')) {
         unlocked.add('ach_adventure_champion');
-        bonus += 120;
+        bonus += 160;
       }
       if (next.relicsFound >= 4 && !unlocked.has('ach_relic_hunter')) {
         unlocked.add('ach_relic_hunter');
-        bonus += 100;
+        bonus += 110;
       }
       if (next.racesCompleted >= 1 && !unlocked.has('ach_racer')) {
         unlocked.add('ach_racer');
@@ -250,8 +282,12 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
     });
   }, []);
 
+  const handleLoadingProgress = useCallback((pct: number, stageBn: string, stageEn: string) => {
+    setLoadingState({ pct, stageBn, stageEn });
+  }, []);
+
   const handleCollectPoints = useCallback(
-    (amount: number, source: 'orb' | 'relic' | 'puzzle' | 'race' | 'npc') => {
+    (amount: number, source: 'orb' | 'relic' | 'puzzle' | 'race' | 'npc' | 'shrine') => {
       updateSave((prev) => ({
         ...prev,
         noorPoints: prev.noorPoints + amount,
@@ -270,6 +306,17 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
         prev.collectedRelicIds.includes(relicId)
           ? prev
           : { ...prev, collectedRelicIds: [...prev.collectedRelicIds, relicId] }
+      );
+    },
+    [updateSave]
+  );
+
+  const handleActivateShrine = useCallback(
+    (shrineId: string) => {
+      updateSave((prev) =>
+        prev.shrinesActivated.includes(shrineId)
+          ? prev
+          : { ...prev, shrinesActivated: [...prev.shrinesActivated, shrineId] }
       );
     },
     [updateSave]
@@ -386,7 +433,7 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
           ...prev.creativeStructures.slice(-49),
           prop,
         ]);
-        const buildPts = prev.selectedCharacter === 'sami' ? 12 : 10;
+        const buildPts = prev.selectedCharacter === 'nabil' ? 12 : 10;
         return {
           ...synced,
           noorPoints: synced.noorPoints + buildPts,
@@ -517,6 +564,7 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
       setInspectedCosmosId(null);
       setUserPaused(false);
       setMode(nextMode);
+      setDockOpen(nextMode !== 'adventure');
       setRestartNonce((n) => n + 1);
       updateSave((prev) => ({
         ...prev,
@@ -563,15 +611,9 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
   );
   const levelInfo = useMemo(() => getLevelFromPoints(save.noorPoints), [save.noorPoints]);
 
-  const setMoveDir = (x: number, y: number) => {
-    gameSynth.unlock();
-    virtualInputRef.current.moveX = x;
-    virtualInputRef.current.moveY = y;
-  };
-
   const generateNewRoomCode = () => {
     gameSynth.play('ui');
-    const code = `QS-${Math.floor(1000 + Math.random() * 9000)}`;
+    const code = `ASTR-${Math.floor(1000 + Math.random() * 9000)}`;
     setRoomCode(code);
     setRoomCopied(false);
   };
@@ -599,22 +641,27 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
               onExitToGamingHome();
             }}
             className="flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-cyan-400/35 bg-[#0B2244] px-2.5 py-1.5 text-xs font-bold text-cyan-200 hover:border-cyan-400 hover:text-white"
-            title={isBn ? 'গেমিং হোম' : 'Gaming Home'}
+            title={isBn ? 'গেমিং হোম' : 'QS ASTRAVA Home'}
           >
             <Home className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{isBn ? 'গেমিং হোম' : 'Game Home'}</span>
+            <span className="hidden sm:inline">{isBn ? 'গেমিং হোম' : 'Hub'}</span>
           </button>
-          <span className="font-display hidden text-sm font-extrabold tracking-wide text-white whitespace-nowrap lg:inline">
-            QS WORLD
-          </span>
+          <div className="hidden lg:flex lg:flex-col">
+            <span className="font-display text-sm font-extrabold tracking-wide text-white whitespace-nowrap leading-none">
+              QS ASTRAVA
+            </span>
+            <span className="text-[9px] font-bold tracking-[0.2em] text-cyan-300">
+              BEYOND THE LIMITS
+            </span>
+          </div>
         </div>
 
-        <nav className="flex items-center gap-1 sm:gap-1.5" aria-label="QS World Menu">
+        <nav className="flex items-center gap-1 sm:gap-1.5" aria-label="QS ASTRAVA Menu">
           {(
             [
-              { id: 'worlds', bn: 'ওয়ার্ল্ড', en: 'Worlds' },
-              { id: 'characters', bn: 'চরিত্র', en: 'Hero' },
-              { id: 'quests', bn: 'মিশন', en: 'Quests' },
+              { id: 'worlds', bn: 'ওয়ার্ল্ড', en: 'Realms' },
+              { id: 'characters', bn: 'চরিত্র ও গিয়ার', en: 'Cast & Gear' },
+              { id: 'quests', bn: 'মিশন ও প্রোফাইল', en: 'Missions' },
               { id: 'settings', bn: 'সেটিংস', en: 'Settings' },
             ] as const
           ).map((t) => {
@@ -630,7 +677,7 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
                 }}
                 className={`min-h-[38px] cursor-pointer whitespace-nowrap rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors sm:px-3 ${
                   active
-                    ? 'bg-gradient-to-r from-blue-600 to-cyan-600 text-white'
+                    ? 'bg-gradient-to-r from-blue-600 via-cyan-600 to-violet-600 text-white'
                     : 'bg-[#0B2244] text-slate-200 hover:bg-[#102E5C]'
                 }`}
               >
@@ -645,7 +692,11 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
             type="button"
             onClick={() => {
               gameSynth.unlock();
-              setSave((prev) => ({ ...prev, sfxEnabled: !prev.sfxEnabled }));
+              setSave((prev) => ({
+                ...prev,
+                sfxEnabled: !prev.sfxEnabled,
+                musicEnabled: !prev.sfxEnabled ? prev.musicEnabled : false,
+              }));
             }}
             className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-600/70 bg-[#0B2244] text-cyan-300 hover:border-cyan-400"
             aria-label="Toggle Sound"
@@ -662,7 +713,7 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
             className="flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-700/85 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-600 sm:px-3"
           >
             <BookOpen className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">{isBn ? 'ক্বালবে সালীম' : 'Main App'}</span>
+            <span className="hidden md:inline">{isBn ? 'ক্বালবে সালীম' : 'Qalbe Salim'}</span>
           </button>
         </div>
       </header>
@@ -682,9 +733,11 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
           focusedCosmosId={inspectedCosmosId}
           localCompanionEnabled={localCompanion}
           virtualInputRef={virtualInputRef}
+          onLoadingProgress={handleLoadingProgress}
           onStatsChange={setStats}
           onCollectPoints={handleCollectPoints}
           onCollectRelicId={handleCollectRelicId}
+          onActivateShrine={handleActivateShrine}
           onAdventureCheckpoint={handleAdventureCheckpoint}
           onAdventureVictory={handleAdventureVictory}
           onInspectCosmos={handleInspectCosmos}
@@ -694,12 +747,42 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
           onPlaceCreativeProp={handlePlaceCreativeProp}
         />
 
+        {/* Real Loading Progress Screen */}
+        {loadingState.pct < 100 && (
+          <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-gradient-to-b from-[#040E1F] via-[#071B3B] to-[#040E1F] p-6 text-center">
+            <div className="w-full max-w-md rounded-3xl border border-cyan-400/35 bg-[#071836]/95 p-6 shadow-2xl">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 via-cyan-500 to-violet-600 text-white shadow-lg shadow-cyan-500/30">
+                <Compass className="h-7 w-7 animate-spin" style={{ animationDuration: '4s' }} />
+              </div>
+              <h2 className="mt-4 font-display text-2xl font-extrabold tracking-tight text-white">
+                QS ASTRAVA
+              </h2>
+              <p className="text-[11px] font-bold tracking-[0.22em] text-cyan-300">
+                BEYOND THE LIMITS
+              </p>
+              <p className="mt-3 text-xs font-semibold text-emerald-300">
+                {isBn ? loadingState.stageBn : loadingState.stageEn}
+              </p>
+              <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-[#040D1E]">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-blue-500 via-cyan-400 to-emerald-400 transition-all duration-300"
+                  style={{ width: `${Math.min(100, Math.max(10, loadingState.pct))}%` }}
+                />
+              </div>
+              <div className="mt-2 flex justify-between text-[11px] font-bold text-slate-300 tabular-nums">
+                <span>{isBn ? currentWorld.titleBn : currentWorld.titleEn}</span>
+                <span>{fmt(loadingState.pct)}%</span>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Top-Left HUD Readout */}
         <div className="pointer-events-none absolute left-3 top-3 z-20 flex flex-wrap items-center gap-2 sm:left-4 sm:top-4">
-          <div className="flex items-center gap-3 rounded-xl border border-cyan-400/30 bg-[#06162D]/94 px-3.5 py-2 shadow-lg">
+          <div className="flex items-center gap-3 rounded-xl border border-cyan-400/30 bg-[#06162D]/90 px-3.5 py-2 shadow-lg backdrop-blur-sm">
             <div>
               <div className="text-[10px] font-bold tracking-wider text-cyan-300">
-                {isBn ? 'নূর পয়েন্ট' : 'Noor Points'}
+                {isBn ? 'আস্ত্রাভা পয়েন্ট' : 'Astrava Points'}
               </div>
               <div className="text-base font-extrabold text-white tabular-nums">
                 {fmt(save.noorPoints)}
@@ -708,7 +791,7 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
             <div className="h-7 w-px bg-slate-600/70" />
             <div>
               <div className="text-[10px] font-bold tracking-wider text-emerald-300">
-                {isBn ? stats.chapterBn : stats.chapterEn}
+                {isBn ? stats.zoneNameBn : stats.zoneNameEn}
               </div>
               <div className="text-xs font-bold text-slate-200 tabular-nums">
                 Lv {fmt(levelInfo.level)} · +{fmt(stats.sessionScore)}
@@ -717,8 +800,8 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
           </div>
 
           {mode === 'adventure' && (
-            <div className="flex items-center gap-2 rounded-xl border border-cyan-400/30 bg-[#06162D]/94 px-3 py-2 shadow-lg">
-              <div className="flex items-center gap-1" aria-label="Shields">
+            <div className="flex items-center gap-2.5 rounded-xl border border-cyan-400/30 bg-[#06162D]/90 px-3 py-2 shadow-lg backdrop-blur-sm">
+              <div className="flex items-center gap-1" aria-label="Energy Shields">
                 {Array.from({ length: stats.maxHearts }).map((_, idx) => (
                   <Heart
                     key={idx}
@@ -729,14 +812,20 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
                 ))}
               </div>
               <div className="h-4 w-px bg-slate-600/70" />
-              <div className="w-16 sm:w-20">
-                <div className="flex justify-between text-[9px] font-bold text-cyan-200 tabular-nums">
-                  <span>CP {fmt(stats.adventureCheckpoint)}/3</span>
-                  <span>{fmt(stats.adventureProgressPct)}%</span>
+              <div className="w-24 sm:w-28">
+                <div className="flex justify-between text-[10px] font-bold text-cyan-200 tabular-nums">
+                  <span>
+                    {isBn ? 'শ্রাইন' : 'Shrines'} {fmt(stats.shrinesActivatedCount)}/
+                    {fmt(stats.shrinesTotalCount)}
+                  </span>
+                  <span>
+                    {isBn ? 'রিলিক' : 'Relic'} {fmt(stats.openRelicsCollected)}/
+                    {fmt(stats.openRelicsTotal)}
+                  </span>
                 </div>
-                <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-700">
+                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-700">
                   <div
-                    className="h-full rounded-full bg-emerald-400 transition-all"
+                    className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all"
                     style={{ width: `${stats.adventureProgressPct}%` }}
                   />
                 </div>
@@ -747,14 +836,16 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
 
         {/* Top-Right Mode Metrics + Pause + Restart */}
         <div className="absolute right-3 top-3 z-20 flex items-center gap-1.5 sm:right-4 sm:top-4 sm:gap-2">
-          <div className="rounded-xl border border-cyan-400/30 bg-[#06162D]/94 px-3 py-2 text-right shadow-lg">
+          <div className="rounded-xl border border-cyan-400/30 bg-[#06162D]/90 px-3 py-2 text-right shadow-lg backdrop-blur-sm">
             <div className="flex items-center justify-end gap-2 text-[10px] font-bold tracking-wider text-cyan-300">
               <span>{isBn ? currentWorld.badgeBn : currentWorld.badgeEn}</span>
               {save.showFps && <span className="text-emerald-300 tabular-nums">{stats.fps} FPS</span>}
             </div>
             <div className="text-xs font-extrabold text-white tabular-nums">
               {mode === 'adventure' &&
-                `${fmt(stats.speedKmh)} km/h · ${isBn ? stats.objectiveBn ?? '' : stats.objectiveEn ?? ''}`}
+                `${fmt(stats.speedKmh)} km/h · ${isBn ? 'অরব' : 'Orbs'} ${fmt(
+                  stats.adventureOrbsCollected
+                )}/${fmt(stats.adventureOrbTarget)} · CP ${fmt(stats.adventureCheckpoint)}/3`}
               {mode === 'racing' &&
                 `#${fmt(stats.raceRank)}/${fmt(stats.raceTotalRacers)} · ${isBn ? 'ল্যাপ' : 'Lap'} ${fmt(
                   stats.lap
@@ -794,12 +885,21 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
             type="button"
             onClick={handleFreshRestart}
             className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-cyan-400/30 bg-[#06162D]/94 text-cyan-200 shadow-lg hover:border-cyan-400 hover:text-white"
-            title={isBn ? 'নতুন করে শুরু' : 'Restart Mode'}
-            aria-label="Restart Mode"
+            title={isBn ? 'নতুন করে শুরু' : 'Restart Realm'}
+            aria-label="Restart Realm"
           >
             <RotateCcw className="h-4 w-4" />
           </button>
         </div>
+
+        {/* Desktop Subtle Keyboard Guide (Adventure & Open World) */}
+        {(mode === 'adventure' || mode === 'openworld') && !userPaused && (
+          <div className="pointer-events-none fixed bottom-16 left-1/2 z-10 hidden -translate-x-1/2 rounded-xl border border-cyan-400/20 bg-[#05142B]/80 px-3.5 py-1.5 text-[11px] font-semibold text-cyan-100/85 backdrop-blur-sm md:block">
+            {isBn
+              ? 'WASD/Arrow চলুন · Shift স্প্রিন্ট · Space লাফ · E শ্রাইন/সংলাপ · মাউস ড্র্যাগ ক্যামেরা'
+              : 'WASD/Arrows Move · Shift Sprint · Space Jump · E Interact/Shrine · Drag Mouse Camera'}
+          </div>
+        )}
 
         {/* Voice Dialogue Subtitle + Context Prompt Banner */}
         {(voiceState.speaking || stats.promptBn || stats.promptEn) &&
@@ -808,7 +908,7 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
           !userPaused && (
             <div className="pointer-events-none absolute inset-x-4 bottom-28 z-20 flex flex-col items-center gap-1.5 sm:bottom-24">
               {voiceState.speaking && voiceState.subtitle && (
-                <div className="max-w-xl rounded-xl border border-emerald-400/55 bg-[#062238]/96 px-4 py-2 text-center text-xs font-bold leading-relaxed text-emerald-100 shadow-xl">
+                <div className="max-w-xl rounded-xl border border-emerald-400/55 bg-[#062238]/95 px-4 py-2 text-center text-xs font-bold leading-relaxed text-emerald-100 shadow-xl">
                   {voiceState.subtitle}
                 </div>
               )}
@@ -820,7 +920,15 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
             </div>
           )}
 
-        {/* Education Cosmos Selector + Optional Reflective Card (Zero Gamified Points) */}
+        {/* Analog Virtual Joystick + Touch Orbit Camera + Action Buttons */}
+        <AstravaTouchControls
+          mode={mode}
+          stats={stats}
+          isBn={isBn}
+          virtualInputRef={virtualInputRef}
+        />
+
+        {/* Education Cosmos Selector + Reflective Card */}
         {mode === 'education' && (
           <>
             <div className="absolute left-3 top-20 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-1.5 sm:left-4">
@@ -899,14 +1007,14 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-sm font-bold text-white">
                 <Users className="h-4 w-4 text-cyan-300" />
-                {isBn ? 'লোকাল কো-অপ প্রিভিউ লবি' : 'Local Co-Op Staging Plaza'}
+                {isBn ? 'লোকাল স্কোয়াড প্রিভিউ' : 'Local Squad Staging Plaza'}
               </div>
-              <span className="text-[10px] font-bold text-amber-300">OFFLINE STAGING</span>
+              <span className="text-[10px] font-bold text-cyan-300">LOCAL STAGING</span>
             </div>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
               {isBn
-                ? 'বর্তমানে এটি অফলাইন লোকাল স্টেইজিং। লাইভ অনলাইন মাল্টিপ্লেয়ারের জন্য স্কেলেবল WebSocket / Firebase আর্কিটেকচার প্রস্তুত রাখা হয়েছে।'
-                : 'Local companion preview & room staging. Live cross-device play is not claimed yet—see the evaluated backend architecture below.'}
+                ? 'বর্তমানে এটি অফলাইন লোকাল স্কোয়াড প্রিভিউ। ভবিষ্যৎ লাইভ অনলাইন মাল্টিপ্লেয়ারের জন্য WebSocket / Firebase ব্লুপ্রিন্ট প্রস্তুত।'
+                : 'Local companion preview & room staging. Scalable WebSocket/Firebase architecture specification ready below.'}
             </p>
             <div className="mt-3 flex items-center gap-2">
               <div className="flex-1 rounded-xl border border-slate-600 bg-[#050F24] px-3 py-2 font-mono text-sm font-bold text-cyan-300">
@@ -963,7 +1071,7 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
               <div className="flex items-center justify-between border-b border-slate-700 pb-3">
                 <h2 className="text-base font-extrabold text-white">
                   {isBn
-                    ? 'ভবিষ্যৎ অনলাইন মাল্টিপ্লেয়ার আর্কিটেকচার ও নিরাপত্তা মূল্যায়ন'
+                    ? 'অনলাইন মাল্টিপ্লেয়ার আর্কিটেকচার ও নিরাপত্তা স্পেক'
                     : 'Scalable Multiplayer Architecture & Security Plan'}
                 </h2>
                 <button
@@ -995,9 +1103,9 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
                   </div>
                 ))}
               </div>
-              <div className="mt-4 rounded-xl border border-amber-400/30 bg-[#091832] p-3.5">
-                <div className="text-xs font-bold text-amber-300">
-                  {isBn ? 'সিকিউরিটি ও বাস্তব অবস্থা' : 'Security & Honest Status Checklist'}
+              <div className="mt-4 rounded-xl border border-cyan-400/30 bg-[#091832] p-3.5">
+                <div className="text-xs font-bold text-cyan-300">
+                  {isBn ? 'সিকিউরিটি চেকলিস্ট' : 'Security & Honest Status Checklist'}
                 </div>
                 <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-slate-300">
                   {MULTIPLAYER_SECURITY_CHECKLIST.map((item, idx) => (
@@ -1084,12 +1192,15 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
 
         {/* Pause Overlay */}
         {userPaused && !stats.trapped && !stats.victory && overlay === 'none' && (
-          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#040E1F]/84 p-4">
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#040E1F]/86 p-4 backdrop-blur-sm">
             <div className="w-full max-w-sm rounded-2xl border border-cyan-400/35 bg-[#081A36] p-6 text-center shadow-2xl">
-              <h2 className="text-2xl font-extrabold text-white">
+              <div className="text-[10px] font-extrabold tracking-[0.22em] text-cyan-300">
+                QS ASTRAVA · BEYOND THE LIMITS
+              </div>
+              <h2 className="mt-1 text-2xl font-extrabold text-white">
                 {isBn ? 'খেলা বিরতিতে আছে' : 'Game Paused'}
               </h2>
-              <p className="mt-1.5 text-xs text-cyan-100/85">
+              <p className="mt-1 text-xs text-cyan-100/85">
                 {isBn ? currentWorld.titleBn : currentWorld.titleEn}
               </p>
               <div className="mt-5 flex flex-col gap-2.5">
@@ -1100,6 +1211,16 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
                 >
                   <Play className="h-4 w-4 fill-current" />
                   {isBn ? 'খেলা চালিয়ে যান' : 'Resume Playing'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUserPaused(false);
+                    setOverlay('settings');
+                  }}
+                  className="min-h-[44px] w-full cursor-pointer rounded-xl border border-cyan-500/35 bg-[#0B2244] py-2.5 text-xs font-bold text-cyan-200 hover:border-cyan-400"
+                >
+                  {isBn ? 'গ্রাফিক্স ও অডিও সেটিংস' : 'Graphics & Audio Settings'}
                 </button>
                 {mode === 'adventure' && save.adventureSavedRun && save.adventureSavedRun.checkpoint > 0 && (
                   <button
@@ -1124,57 +1245,7 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
                   onClick={onExitToGamingHome}
                   className="min-h-[44px] w-full cursor-pointer rounded-xl border border-slate-600 bg-[#08172E] py-2.5 text-xs font-bold text-cyan-200 hover:border-cyan-400"
                 >
-                  {isBn ? 'সেভ করে গেমিং হোমে ফিরুন' : 'Save & Exit to Game Home'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Compassionate Retry Modal */}
-        {stats.trapped && (
-          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#040E1F]/84 p-4">
-            <div className="w-full max-w-sm rounded-2xl border border-cyan-400/35 bg-[#081A36] p-6 text-center shadow-2xl">
-              <h2 className="text-2xl font-extrabold text-white">
-                {isBn ? 'ফাঁদে পড়ে গেছো' : 'Caught in an Obstacle'}
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-cyan-100/90">
-                {isBn
-                  ? 'চিন্তা নেই, ধৈর্য ধরে নতুন উদ্যমে আবার চেষ্টা করো।'
-                  : 'Stay calm, take a breath, and continue your journey.'}
-              </p>
-              <div className="mt-3 text-xs font-bold text-emerald-300 tabular-nums">
-                {isBn
-                  ? `সেশন পয়েন্ট: +${fmt(stats.sessionScore)} · চেকপয়েন্ট ${fmt(
-                      stats.adventureCheckpoint
-                    )}/৩`
-                  : `Session: +${stats.sessionScore} pts · Checkpoint ${stats.adventureCheckpoint}/3`}
-              </div>
-              <div className="mt-5 flex flex-col gap-2.5">
-                {mode === 'adventure' && save.adventureSavedRun && save.adventureSavedRun.checkpoint > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleResumeCheckpoint}
-                    className="min-h-[46px] w-full cursor-pointer rounded-xl bg-gradient-to-r from-emerald-600 to-cyan-600 py-3 text-sm font-bold text-white shadow-lg"
-                  >
-                    {isBn
-                      ? `চেকপয়েন্ট ${fmt(save.adventureSavedRun.checkpoint)} থেকে চালু করুন`
-                      : `Continue from Checkpoint ${save.adventureSavedRun.checkpoint}`}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handleFreshRestart}
-                  className="min-h-[46px] w-full cursor-pointer rounded-xl bg-gradient-to-r from-blue-600 to-cyan-600 py-3 text-sm font-bold text-white shadow-lg hover:from-blue-500 hover:to-cyan-500"
-                >
-                  {isBn ? 'শুরু থেকে আবার খেলি' : 'Play Again from Start'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOverlay('worlds')}
-                  className="min-h-[44px] w-full cursor-pointer rounded-xl border border-slate-600 bg-[#0D2347] py-2.5 text-xs font-bold text-slate-200 hover:border-cyan-400"
-                >
-                  {isBn ? 'অন্য ওয়ার্ল্ড বেছে নিন' : 'Choose Another World'}
+                  {isBn ? 'সেভ করে QS ASTRAVA হোমে ফিরুন' : 'Save & Exit to QS ASTRAVA Home'}
                 </button>
               </div>
             </div>
@@ -1183,13 +1254,16 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
 
         {/* Mode Victory Modal */}
         {stats.victory && (
-          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#040E1F]/84 p-4">
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#040E1F]/86 p-4 backdrop-blur-sm">
             <div className="w-full max-w-sm rounded-2xl border border-emerald-400/45 bg-[#071D35] p-6 text-center shadow-2xl">
               <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600 text-white">
                 <Trophy className="h-6 w-6" />
               </div>
-              <h2 className="text-xl font-extrabold text-white">
-                {isBn ? 'চমৎকার! ধাপ সম্পন্ন হয়েছে' : 'Stage Complete!'}
+              <div className="text-[10px] font-extrabold tracking-[0.2em] text-cyan-300">
+                QS ASTRAVA · VICTORY
+              </div>
+              <h2 className="mt-1 text-xl font-extrabold text-white">
+                {isBn ? 'চমৎকার! ধাপ সম্পন্ন হয়েছে' : 'Kingdom Realm Awakened!'}
               </h2>
               <p className="mt-1.5 text-xs text-cyan-100/90">
                 {isBn
@@ -1204,10 +1278,10 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
               {mode === 'adventure' && (
                 <div className="mt-2 text-xs text-cyan-200 tabular-nums">
                   {isBn
-                    ? `সর্বোচ্চ স্কোর: ${fmt(save.bestAdventureScore)} · মোট জয়: ${fmt(
-                        save.adventureCompletions
-                      )}`
-                    : `Best Score: ${save.bestAdventureScore} · Completions: ${save.adventureCompletions}`}
+                    ? `শ্রাইন ${fmt(stats.shrinesActivatedCount)}/${fmt(stats.shrinesTotalCount)} · রিলিক ${fmt(
+                        stats.openRelicsCollected
+                      )}/${fmt(stats.openRelicsTotal)} · জয় ${fmt(save.adventureCompletions)}`
+                    : `Shrines ${stats.shrinesActivatedCount}/${stats.shrinesTotalCount} · Relics ${stats.openRelicsCollected}/${stats.openRelicsTotal} · Clears ${save.adventureCompletions}`}
                 </div>
               )}
               <div className="mt-5 flex gap-2.5">
@@ -1223,143 +1297,19 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
                   onClick={() => setOverlay('worlds')}
                   className="min-h-[44px] flex-1 cursor-pointer rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white hover:bg-emerald-500"
                 >
-                  {isBn ? 'পরবর্তী ওয়ার্ল্ড' : 'Next World'}
+                  {isBn ? 'অন্য ওয়ার্ল্ড' : 'Explore Realms'}
                 </button>
               </div>
             </div>
           </div>
         )}
 
-        {/* Collapsible Bottom Control Dock */}
-        <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex flex-col items-center gap-2">
+        {/* Collapsible Bottom Tool & Realm Dock (Auto-collapsed during Adventure so Joystick has maximum room) */}
+        <div className="pointer-events-none fixed inset-x-3 bottom-3 z-20 flex flex-col items-center gap-2">
           {dockOpen ? (
             <div className="pointer-events-auto flex w-full max-w-4xl flex-col gap-2 rounded-2xl border border-cyan-400/30 bg-[#06162D]/94 p-2.5 shadow-2xl">
-              {/* Row 1: Controls + Camera + Collapse */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {mode === 'adventure' && (
-                    <>
-                      <button
-                        type="button"
-                        onPointerDown={() => {
-                          gameSynth.unlock();
-                          virtualInputRef.current.laneDelta = -1;
-                        }}
-                        className="flex h-11 w-12 cursor-pointer items-center justify-center rounded-xl bg-[#0D2852] text-cyan-200 hover:bg-blue-600 hover:text-white"
-                        aria-label="Move Left Lane"
-                      >
-                        <ArrowLeft className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onPointerDown={() => {
-                          gameSynth.unlock();
-                          virtualInputRef.current.jumpQueued = true;
-                        }}
-                        className="flex h-11 cursor-pointer items-center gap-1.5 rounded-xl bg-cyan-600 px-4 text-xs font-bold text-white hover:bg-cyan-500"
-                      >
-                        <ArrowUp className="h-4 w-4" />
-                        {isBn ? 'লাফ' : 'Jump'}
-                      </button>
-                      <button
-                        type="button"
-                        onPointerDown={() => {
-                          gameSynth.unlock();
-                          virtualInputRef.current.laneDelta = 1;
-                        }}
-                        className="flex h-11 w-12 cursor-pointer items-center justify-center rounded-xl bg-[#0D2852] text-cyan-200 hover:bg-blue-600 hover:text-white"
-                        aria-label="Move Right Lane"
-                      >
-                        <ArrowRight className="h-4 w-4" />
-                      </button>
-                    </>
-                  )}
-
-                  {(mode === 'openworld' || mode === 'racing' || mode === 'creative') && (
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onPointerDown={() => setMoveDir(-1, 0)}
-                        onPointerUp={() => setMoveDir(0, 0)}
-                        onPointerLeave={() => setMoveDir(0, 0)}
-                        className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl bg-[#0D2852] text-cyan-200 hover:bg-blue-600"
-                        aria-label="Left"
-                      >
-                        <ArrowLeft className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onPointerDown={() => setMoveDir(0, -1)}
-                        onPointerUp={() => setMoveDir(0, 0)}
-                        onPointerLeave={() => setMoveDir(0, 0)}
-                        className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl bg-cyan-600 text-white hover:bg-cyan-500"
-                        aria-label="Forward"
-                      >
-                        <ArrowUp className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onPointerDown={() => setMoveDir(0, 1)}
-                        onPointerUp={() => setMoveDir(0, 0)}
-                        onPointerLeave={() => setMoveDir(0, 0)}
-                        className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl bg-[#0D2852] text-cyan-200 hover:bg-blue-600"
-                        aria-label="Backward"
-                      >
-                        <ArrowDown className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onPointerDown={() => setMoveDir(1, 0)}
-                        onPointerUp={() => setMoveDir(0, 0)}
-                        onPointerLeave={() => setMoveDir(0, 0)}
-                        className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl bg-[#0D2852] text-cyan-200 hover:bg-blue-600"
-                        aria-label="Right"
-                      >
-                        <ArrowRight className="h-4 w-4" />
-                      </button>
-                      {mode === 'openworld' && (
-                        <>
-                          <button
-                            type="button"
-                            onPointerDown={() => {
-                              gameSynth.unlock();
-                              virtualInputRef.current.jumpQueued = true;
-                            }}
-                            className="flex h-10 cursor-pointer items-center gap-1 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white"
-                          >
-                            {isBn ? 'লাফ' : 'Jump'}
-                          </button>
-                          <button
-                            type="button"
-                            onPointerDown={() => {
-                              gameSynth.unlock();
-                              virtualInputRef.current.crouching = true;
-                            }}
-                            onPointerUp={() => {
-                              virtualInputRef.current.crouching = false;
-                            }}
-                            onPointerLeave={() => {
-                              virtualInputRef.current.crouching = false;
-                            }}
-                            className="flex h-10 cursor-pointer items-center gap-1 rounded-xl bg-[#0D2852] px-2.5 text-xs font-bold text-cyan-200 hover:bg-blue-600"
-                          >
-                            {isBn ? 'নিচু' : 'Crouch'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              gameSynth.unlock();
-                              virtualInputRef.current.waveQueued = true;
-                            }}
-                            className="flex h-10 cursor-pointer items-center gap-1 rounded-xl bg-[#6D28D9] px-2.5 text-xs font-bold text-white hover:bg-violet-500"
-                          >
-                            {isBn ? 'সালাম/হাত নাড়ুন' : 'Wave'}
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  )}
-
                   {mode === 'puzzle' && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       {[0, 1, 2, 3].map((idx) => (
@@ -1390,7 +1340,7 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
                   )}
 
                   {mode === 'creative' && (
-                    <div className="flex flex-wrap items-center gap-1.5 border-l border-slate-700 pl-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       {CREATIVE_PIECES.map((p) => (
                         <button
                           key={p.id}
@@ -1506,7 +1456,7 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
                     </div>
                   )}
 
-                  {(mode === 'education' || mode === 'multiplayer') && (
+                  {mode !== 'puzzle' && mode !== 'creative' && (
                     <span className="px-2 text-[11px] font-semibold text-cyan-200/90">
                       {isBn ? currentWorld.controlsHintBn : currentWorld.controlsHintEn}
                     </span>
@@ -1534,7 +1484,7 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
                 </div>
               </div>
 
-              {/* Row 2: 7-World Quick Switch Strip */}
+              {/* 7-Realm Quick Switch Strip */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
                 {QS_WORLDS.map((w) => {
                   const active = mode === w.id;
@@ -1559,10 +1509,10 @@ export const QSWorldApp: React.FC<QSWorldAppProps> = ({
             <button
               type="button"
               onClick={() => setDockOpen(true)}
-              className="pointer-events-auto flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-cyan-400/35 bg-[#06162D]/92 px-4 py-1.5 text-xs font-bold text-cyan-200 shadow-lg hover:text-white"
+              className="pointer-events-auto flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-cyan-400/35 bg-[#06162D]/90 px-4 py-1.5 text-xs font-bold text-cyan-200 shadow-lg backdrop-blur-sm hover:text-white"
             >
               <ChevronUp className="h-3.5 w-3.5" />
-              {isBn ? 'কন্ট্রোল ও ৭টি ওয়ার্ল্ড' : 'Controls & Realms (H)'}
+              {isBn ? '৭টি ওয়ার্ল্ড ও ক্যামেরা' : 'Realms & Camera (H)'}
             </button>
           )}
         </div>

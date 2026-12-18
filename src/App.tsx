@@ -280,7 +280,7 @@ export default function App() {
     { id: 'family', labelBn: 'পরিবার ও সুন্নাহ', mobileLabelBn: 'পরিবার', icon: HeartHandshake },
     { id: 'namaz', labelBn: 'নামাজ ও তাসবিহ', mobileLabelBn: 'নামাজ', icon: MoonStar },
     { id: 'diary', labelBn: 'ডায়েরি ও দোয়া', mobileLabelBn: 'ডায়েরি', icon: BookHeart },
-    { id: 'qsworld', labelBn: 'QS World', mobileLabelBn: 'গেম', icon: Gamepad2 },
+    { id: 'qsworld', labelBn: 'QS Astrava', mobileLabelBn: 'গেম', icon: Gamepad2 },
   ];
 
   const handleSelectTab = (tab: MainTab) => {

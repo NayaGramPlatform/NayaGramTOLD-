@@ -10,7 +10,7 @@ import {
 import { buildCharacterRig, CharacterRig } from './characterBuilder';
 
 export interface LoadedCharacterAsset {
-  source: 'gltf' | 'procedural-lod';
+  source: 'gltf' | 'procedural-skeletal-lod';
   lod: THREE.LOD;
   rig: CharacterRig | null;
   mixer: THREE.AnimationMixer | null;
@@ -80,8 +80,8 @@ class CharacterAssetPipeline {
   }
 
   /**
-   * Builds a multi-LOD articulated 3D character rig ready for gameplay,
-   * supporting optional external GLTF/GLB overrides with automatic local fallback.
+   * Builds a multi-LOD skeletal 3D character rig with THREE.Bone + THREE.AnimationMixer.
+   * Supports drop-in external .glb/.gltf models via loadExternalGLB() when artist assets are supplied.
    */
   public buildCharacterLOD(
     profile: CharacterProfile,
@@ -94,18 +94,17 @@ class CharacterAssetPipeline {
     const highRig = buildCharacterRig(profile, outfit, accessory, customization, quality);
     lod.addLevel(highRig.root, 0);
 
-    // Distance-based simplified LOD shells for Android multi-character scenes
     if (quality !== 'low') {
       const medRig = buildCharacterRig(profile, outfit, 'none', customization, 'low');
-      lod.addLevel(medRig.root, 22);
+      lod.addLevel(medRig.root, 26);
     }
 
     return {
-      source: 'procedural-lod',
+      source: 'procedural-skeletal-lod',
       lod,
       rig: highRig,
-      mixer: null,
-      clips: {},
+      mixer: highRig.mixer,
+      clips: highRig.actions,
       retargetedBones: this.mapSkeletonBones(highRig.root),
     };
   }

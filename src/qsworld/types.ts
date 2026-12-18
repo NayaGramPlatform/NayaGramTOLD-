@@ -7,7 +7,7 @@ export type GameModeId =
   | 'education'
   | 'multiplayer';
 
-export type CharacterId = 'rayan' | 'aira' | 'zayn' | 'mira' | 'sami';
+export type CharacterId = 'rayan' | 'aira' | 'zayn' | 'mira' | 'nabil';
 
 export type OutfitThemeId =
   | 'sapphire'
@@ -52,12 +52,14 @@ export type AccessoryId =
 
 export type CharacterAnimState =
   | 'idle'
+  | 'idle_signature'
   | 'walk'
   | 'run'
   | 'sprint'
   | 'jump'
   | 'land'
   | 'turn'
+  | 'look_around'
   | 'crouch'
   | 'interact'
   | 'celebrate'
@@ -128,14 +130,20 @@ export interface CharacterProfile {
   codeName: string;
   nameBn: string;
   nameEn: string;
+  titleBn: string;
+  titleEn: string;
   roleBn: string;
   roleEn: string;
+  originBn: string;
+  originEn: string;
   personalityBn: string;
   personalityEn: string;
   backstoryBn: string;
   backstoryEn: string;
   abilityBn: string;
   abilityEn: string;
+  idleBehaviorBn: string;
+  idleBehaviorEn: string;
   defaultOutfit: OutfitThemeId;
   defaultHairStyle: HairStyleId;
   defaultOutfitStyle: OutfitStyleId;
@@ -180,6 +188,7 @@ export interface GameWorldDef {
   accentHex: string;
   controlsHintBn: string;
   controlsHintEn: string;
+  featured?: boolean;
 }
 
 export interface QuestDef {
@@ -213,12 +222,28 @@ export interface UpgradeItem {
 }
 
 export interface AdventureSavedRun {
-  checkpoint: number; // 0, 1, 2, 3
-  distance: number;
+  checkpoint: number;
+  posX: number;
+  posY: number;
+  posZ: number;
+  yaw: number;
   sessionScore: number;
   orbsInRun: number;
   hearts: number;
+  activatedShrineIds: string[];
+  collectedKingdomRelicIds: string[];
   updatedAt: number;
+}
+
+export interface InventoryItemDef {
+  id: string;
+  nameBn: string;
+  nameEn: string;
+  categoryBn: string;
+  categoryEn: string;
+  descBn: string;
+  descEn: string;
+  unlockedByDefault?: boolean;
 }
 
 export interface PlayerSaveState {
@@ -228,6 +253,7 @@ export interface PlayerSaveState {
   totalCollectedOrbs: number;
   relicsFound: number;
   collectedRelicIds: string[];
+  shrinesActivated: string[];
   puzzlesSolved: number;
   racesCompleted: number;
   bestRaceLapSec: number | null;
@@ -259,7 +285,10 @@ export interface PlayerSaveState {
   cameraMode: CameraMode;
   musicEnabled: boolean;
   sfxEnabled: boolean;
+  ambientEnabled: boolean;
   voiceEnabled: boolean;
+  musicVolume: number;
+  sfxVolume: number;
   voiceVolume: number;
   reducedMotion: boolean;
   showFps: boolean;
@@ -288,8 +317,15 @@ export interface LiveSessionStats {
   adventureTotalCheckpoints: number;
   adventureOrbsCollected: number;
   adventureOrbTarget: number;
+  shrinesActivatedCount: number;
+  shrinesTotalCount: number;
   openRelicsCollected: number;
   openRelicsTotal: number;
+  zoneNameBn: string;
+  zoneNameEn: string;
+  canInteract: boolean;
+  interactLabelBn: string | null;
+  interactLabelEn: string | null;
   animState?: CharacterAnimState;
   expression?: CharacterExpression;
   chapterBn: string;

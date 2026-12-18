@@ -2,12 +2,15 @@ import React from 'react';
 import {
   Activity,
   Award,
+  Backpack,
   Check,
   Compass,
   Cpu,
   Flame,
   Gamepad2,
   Globe2,
+  Info,
+  Mic,
   RotateCcw,
   Shield,
   Sparkles,
@@ -31,6 +34,7 @@ import {
   getLevelFromPoints,
   QS_ACHIEVEMENTS,
   QS_CHARACTERS,
+  QS_INVENTORY_ITEMS,
   QS_OUTFITS,
   QS_QUESTS,
   QS_UPGRADES,
@@ -107,34 +111,36 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
 
   return (
     <div
-      className="fixed inset-x-0 bottom-0 top-14 z-30 flex items-center justify-center bg-[#040E1F]/88 p-3 sm:p-6"
+      className="fixed inset-x-0 bottom-0 top-14 z-30 flex items-center justify-center bg-[#040E1F]/90 p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
     >
-      <div className="relative flex max-h-[86dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-cyan-400/30 bg-[#07162E] text-slate-100 shadow-2xl">
+      <div className="relative flex max-h-[86dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-cyan-400/35 bg-[#07162E] text-slate-100 shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-700/80 bg-[#0A1F40] px-5 py-3.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 text-white">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 via-cyan-500 to-violet-600 text-white">
               {activeOverlay === 'worlds' && <Globe2 className="h-5 w-5" />}
               {activeOverlay === 'characters' && <UserCheck className="h-5 w-5" />}
               {activeOverlay === 'quests' && <Trophy className="h-5 w-5" />}
               {activeOverlay === 'settings' && <Cpu className="h-5 w-5" />}
             </div>
             <div>
-              <h2 className="text-base font-bold tracking-tight text-white sm:text-lg">
+              <h2 className="text-base font-extrabold tracking-tight text-white sm:text-lg">
                 {activeOverlay === 'worlds' &&
-                  (isBn ? 'ওয়ার্ল্ড অ্যাটলাস ও ৭টি গেম মোড' : 'World Atlas & 7 Playable Realms')}
+                  (isBn ? 'QS ASTRAVA · ৭টি ৩ডি ওয়ার্ল্ড' : 'QS ASTRAVA · 7 Playable Realms')}
                 {activeOverlay === 'characters' &&
-                  (isBn ? 'চরিত্র, পোশাক ও আপগ্রেড' : 'Characters, Outfits & Gear')}
+                  (isBn
+                    ? '৫টি মূল ৩ডি চরিত্র, ইনভেন্টরি ও গিয়ার'
+                    : '5 Original 3D Heroes, Inventory & Gear')}
                 {activeOverlay === 'quests' &&
-                  (isBn ? 'মিশন, কোয়েস্ট ও অর্জন' : 'Quests, Missions & Achievements')}
+                  (isBn ? 'মিশন, প্রোফাইল ও অর্জন' : 'Missions, Player Profile & Achievements')}
                 {activeOverlay === 'settings' &&
-                  (isBn ? 'সেটিংস ও পারফরম্যান্স' : 'Graphics, Audio & Performance')}
+                  (isBn ? 'সেটিংস, অডিও ও QS ASTRAVA সম্পর্কে' : 'Settings, Audio & About QS ASTRAVA')}
               </h2>
               <p className="text-xs text-cyan-300/90 tabular-nums">
                 {isBn
-                  ? `লেভেল ${fmt(levelInfo.level)} · মোট নূর পয়েন্ট: ${fmt(save.noorPoints)}`
-                  : `Level ${levelInfo.level} · Total Noor Points: ${save.noorPoints}`}
+                  ? `QS ASTRAVA · লেভেল ${fmt(levelInfo.level)} · এনার্জি পয়েন্ট: ${fmt(save.noorPoints)}`
+                  : `QS ASTRAVA · Level ${levelInfo.level} · Energy Points: ${save.noorPoints}`}
               </p>
             </div>
           </div>
@@ -157,6 +163,8 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                   <div
                     key={w.id}
                     className={`flex flex-col justify-between rounded-xl border p-4 transition-colors ${
+                      w.featured ? 'sm:col-span-2 lg:col-span-3' : ''
+                    } ${
                       isActive
                         ? 'border-cyan-400 bg-[#0C2752]'
                         : 'border-slate-700/90 bg-[#0A1D3D] hover:border-cyan-500/60'
@@ -167,13 +175,13 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                         <span>{isBn ? w.badgeBn : w.badgeEn}</span>
                         <span className="text-emerald-300">{isBn ? w.statusBn : w.statusEn}</span>
                       </div>
-                      <h3 className="text-base font-bold text-white">
+                      <h3 className="text-base font-extrabold text-white">
                         {isBn ? w.titleBn : w.titleEn}
                       </h3>
                       <p className="mt-1 text-xs leading-relaxed text-slate-300">
                         {isBn ? w.subtitleBn : w.subtitleEn}
                       </p>
-                      <p className="mt-2.5 rounded-lg bg-[#061329] px-2.5 py-2 text-[11px] text-slate-300">
+                      <p className="mt-2.5 rounded-lg bg-[#061329] px-2.5 py-2 text-[11px] text-cyan-100/85">
                         {isBn ? w.controlsHintBn : w.controlsHintEn}
                       </p>
                     </div>
@@ -183,20 +191,20 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                         onSelectMode(w.id);
                         onClose();
                       }}
-                      className={`mt-4 flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold transition-colors ${
+                      className={`mt-4 flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-extrabold transition-colors ${
                         isActive
                           ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-                          : 'bg-gradient-to-r from-blue-600 to-cyan-600 text-white hover:from-blue-500 hover:to-cyan-500'
+                          : 'bg-gradient-to-r from-blue-600 via-cyan-600 to-violet-600 text-white hover:opacity-95'
                       }`}
                     >
                       <Gamepad2 className="h-4 w-4" />
                       {isActive
                         ? isBn
                           ? 'বর্তমান ওয়ার্ল্ডে ফিরুন'
-                          : 'Resume Active World'
+                          : 'Resume Active Realm'
                         : isBn
                           ? 'প্রবেশ করুন'
-                          : 'Enter World'}
+                          : 'Enter Realm'}
                     </button>
                   </div>
                 );
@@ -208,7 +216,9 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
             <div className="space-y-6">
               <div>
                 <h3 className="mb-3 text-sm font-bold text-cyan-300">
-                  {isBn ? 'মূল চরিত্র নির্বাচন (৩ডি হিউম্যানয়েড)' : 'Select 3D Hero Character'}
+                  {isBn
+                    ? 'QS ASTRAVA-এর ৫টি মূল ৩ডি চরিত্র (Rayan, Aira, Zayn, Mira, Nabil)'
+                    : 'Select 3D Hero Character (Rayan, Aira, Zayn, Mira, Nabil)'}
                 </h3>
                 <div className="grid gap-3 sm:grid-cols-2">
                   {QS_CHARACTERS.map((char) => {
@@ -225,16 +235,12 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                         }`}
                       >
                         <div className="flex gap-3">
-                          <div className="h-24 w-18 shrink-0 overflow-hidden rounded-lg border border-cyan-400/25 bg-white p-1">
-                            <img
-                              src={char.portraitUrl}
-                              alt={isBn ? char.nameBn : char.nameEn}
-                              className="h-full w-full object-contain"
-                            />
+                          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-cyan-400/40 bg-gradient-to-br from-[#0B2552] to-[#083B4A] font-display text-xl font-extrabold text-cyan-200">
+                            {char.codeName.slice(0, 2)}
                           </div>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-base font-bold text-white">
+                              <span className="text-base font-extrabold text-white">
                                 {isBn ? char.nameBn : char.nameEn}
                               </span>
                               {selected && (
@@ -245,7 +251,10 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                               )}
                             </div>
                             <div className="mt-0.5 text-xs font-semibold text-cyan-300">
-                              {isBn ? char.roleBn : char.roleEn}
+                              {isBn ? char.roleBn : char.roleEn} ·{' '}
+                              <span className="text-emerald-300">
+                                {isBn ? char.originBn : char.originEn}
+                              </span>
                             </div>
                             <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
                               {isBn ? char.backstoryBn : char.backstoryEn}
@@ -264,9 +273,9 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
 
               <div>
                 <h3 className="mb-3 text-sm font-bold text-cyan-300">
-                  {isBn ? 'পোশাকের রঙ ও শালীন থিম' : 'Outfit Palette'}
+                  {isBn ? 'পোশাকের রঙ থিম' : 'Outfit Palette'}
                 </h3>
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
                   {QS_OUTFITS.map((out) => {
                     const active = save.selectedOutfit === out.id;
                     return (
@@ -284,7 +293,7 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                           className="h-9 w-9 rounded-full ring-2 ring-white/30"
                           style={{ background: out.cssSwatch }}
                         />
-                        <span className="text-center text-xs font-bold text-slate-100">
+                        <span className="text-center text-[11px] font-bold text-slate-100">
                           {isBn ? out.labelBn : out.labelEn}
                         </span>
                       </button>
@@ -297,7 +306,7 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                 <h3 className="mb-3 text-sm font-bold text-cyan-300">
                   {isBn ? 'অতিরিক্ত অ্যাক্সেসরি' : 'Explorer Accessories'}
                 </h3>
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   {QS_ACCESSORIES.map((acc) => {
                     const active = save.selectedAccessory === acc.id;
                     return (
@@ -319,8 +328,35 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
               </div>
 
               <div>
+                <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-cyan-300">
+                  <Backpack className="h-4 w-4" />
+                  {isBn ? 'ইনভেন্টরি ও সরঞ্জাম' : 'Astrava Explorer Inventory'}
+                </h3>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {QS_INVENTORY_ITEMS.map((item) => (
+                    <div
+                      key={item.id}
+                      className="rounded-xl border border-slate-700 bg-[#091B38] p-3.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-white">
+                          {isBn ? item.nameBn : item.nameEn}
+                        </span>
+                        <span className="text-[11px] font-bold text-emerald-300">
+                          {isBn ? item.categoryBn : item.categoryEn}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                        {isBn ? item.descBn : item.descEn}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
                 <h3 className="mb-3 text-sm font-bold text-cyan-300">
-                  {isBn ? 'ইনভেন্টরি ও গিয়ার আপগ্রেড' : 'Equipment & Ability Upgrades'}
+                  {isBn ? 'গিয়ার আপগ্রেড' : 'Equipment & Ability Upgrades'}
                 </h3>
                 <div className="grid gap-3 sm:grid-cols-3">
                   {QS_UPGRADES.map((up) => {
@@ -379,6 +415,39 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
 
           {activeOverlay === 'quests' && (
             <div className="space-y-6">
+              <div className="grid gap-3 rounded-xl border border-cyan-500/25 bg-[#081A38] p-4 sm:grid-cols-4">
+                <div>
+                  <div className="text-[11px] font-bold text-cyan-300">
+                    {isBn ? 'খেলোয়াড় প্রোফাইল' : 'Explorer Profile'}
+                  </div>
+                  <div className="mt-0.5 text-base font-extrabold text-white">{save.playerName}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] font-bold text-cyan-300">
+                    {isBn ? 'জাগ্রত শ্রাইন' : 'Shrines Awakened'}
+                  </div>
+                  <div className="mt-0.5 text-base font-extrabold text-emerald-300 tabular-nums">
+                    {fmt(save.shrinesActivated.length)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] font-bold text-cyan-300">
+                    {isBn ? 'রিলিক উদ্ধার' : 'Relics Recovered'}
+                  </div>
+                  <div className="mt-0.5 text-base font-extrabold text-white tabular-nums">
+                    {fmt(save.collectedRelicIds.length)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] font-bold text-cyan-300">
+                    {isBn ? 'রাজ্য বিজয়' : 'Kingdom Clears'}
+                  </div>
+                  <div className="mt-0.5 text-base font-extrabold text-violet-300 tabular-nums">
+                    {fmt(save.adventureCompletions)}
+                  </div>
+                </div>
+              </div>
+
               <div>
                 <h3 className="mb-3 text-sm font-bold text-cyan-300">
                   {isBn ? 'সক্রিয় কোয়েস্ট ও মিশন' : 'Active Missions & Quests'}
@@ -400,7 +469,7 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                               {isBn ? q.titleBn : q.titleEn}
                             </h4>
                             <span className="text-xs font-bold text-emerald-300 tabular-nums">
-                              +{fmt(q.rewardPoints)} {isBn ? 'নূর পয়েন্ট' : 'Noor Pts'}
+                              +{fmt(q.rewardPoints)} {isBn ? 'পয়েন্ট' : 'Pts'}
                             </span>
                           </div>
                           <p className="mt-1 text-xs text-slate-300">
@@ -572,52 +641,102 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <button
-                  type="button"
-                  onClick={() => onUpdateSettings({ sfxEnabled: !save.sfxEnabled })}
-                  className="flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border border-slate-700 bg-[#091B38] px-4 py-3 text-xs font-bold"
-                >
-                  <span className="flex items-center gap-2">
-                    {save.sfxEnabled ? (
-                      <Volume2 className="h-4 w-4 text-cyan-400" />
-                    ) : (
-                      <VolumeX className="h-4 w-4 text-slate-500" />
-                    )}
-                    {isBn ? 'সাউন্ড এফেক্ট' : 'SFX Audio'}
-                  </span>
-                  <span className={save.sfxEnabled ? 'text-emerald-400' : 'text-slate-400'}>
-                    {save.sfxEnabled ? 'ON' : 'OFF'}
-                  </span>
-                </button>
+              {/* Independent Audio Controls */}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-slate-700 bg-[#091B38] p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-2 text-xs font-bold text-white">
+                      {save.sfxEnabled ? (
+                        <Volume2 className="h-4 w-4 text-cyan-400" />
+                      ) : (
+                        <VolumeX className="h-4 w-4 text-slate-500" />
+                      )}
+                      {isBn ? 'সাউন্ড এফেক্ট (SFX)' : 'Sound Effects (SFX)'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateSettings({ sfxEnabled: !save.sfxEnabled })}
+                      className="cursor-pointer rounded-lg bg-[#061329] px-3 py-1 text-xs font-extrabold text-cyan-300"
+                    >
+                      {save.sfxEnabled ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={save.sfxVolume}
+                    onChange={(e) => onUpdateSettings({ sfxVolume: Number(e.target.value) })}
+                    className="mt-2.5 h-1.5 w-full accent-cyan-500"
+                    aria-label="SFX Volume"
+                  />
+                </div>
 
-                <button
-                  type="button"
-                  onClick={() => onUpdateSettings({ musicEnabled: !save.musicEnabled })}
-                  className="flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border border-slate-700 bg-[#091B38] px-4 py-3 text-xs font-bold"
-                >
-                  <span className="flex items-center gap-2">
-                    <Compass className="h-4 w-4 text-cyan-400" />
-                    {isBn ? 'শান্ত সুর' : 'Ambient Synth'}
-                  </span>
-                  <span className={save.musicEnabled ? 'text-emerald-400' : 'text-slate-400'}>
-                    {save.musicEnabled ? 'ON' : 'OFF'}
-                  </span>
-                </button>
+                <div className="rounded-xl border border-slate-700 bg-[#091B38] p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="flex items-center gap-2 text-xs font-bold text-white">
+                      <Compass className="h-4 w-4 text-emerald-400" />
+                      {isBn ? 'মিউজিক ও পরিবেশগত সুর' : 'Music & Nature Ambient'}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onUpdateSettings({ musicEnabled: !save.musicEnabled })}
+                        className="cursor-pointer rounded-lg bg-[#061329] px-2.5 py-1 text-[11px] font-extrabold text-cyan-300"
+                      >
+                        {isBn ? 'সুর:' : 'Music:'} {save.musicEnabled ? 'ON' : 'OFF'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onUpdateSettings({ ambientEnabled: !save.ambientEnabled })}
+                        className="cursor-pointer rounded-lg bg-[#061329] px-2.5 py-1 text-[11px] font-extrabold text-emerald-300"
+                      >
+                        {isBn ? 'বাতাস:' : 'Wind:'} {save.ambientEnabled ? 'ON' : 'OFF'}
+                      </button>
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={save.musicVolume}
+                    onChange={(e) => onUpdateSettings({ musicVolume: Number(e.target.value) })}
+                    className="mt-2.5 h-1.5 w-full accent-emerald-500"
+                    aria-label="Music Volume"
+                  />
+                </div>
+              </div>
 
-                <button
-                  type="button"
-                  onClick={() => onUpdateSettings({ voiceEnabled: !save.voiceEnabled })}
-                  className="flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border border-slate-700 bg-[#091B38] px-4 py-3 text-xs font-bold"
-                >
-                  <span className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-cyan-400" />
-                    {isBn ? 'চরিত্রের ভয়েস' : 'Character Voice'}
-                  </span>
-                  <span className={save.voiceEnabled ? 'text-emerald-400' : 'text-slate-400'}>
-                    {save.voiceEnabled ? 'ON' : 'OFF'}
-                  </span>
-                </button>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-slate-700 bg-[#091B38] px-4 py-3">
+                  <div className="flex items-center justify-between text-xs font-bold">
+                    <span className="flex items-center gap-2">
+                      <Mic className="h-4 w-4 text-cyan-400" />
+                      {isBn ? 'চরিত্রের ভয়েস' : 'Character Voice'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateSettings({ voiceEnabled: !save.voiceEnabled })}
+                      className={`cursor-pointer font-extrabold ${
+                        save.voiceEnabled ? 'text-emerald-400' : 'text-slate-400'
+                      }`}
+                    >
+                      {save.voiceEnabled ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.1}
+                    max={1}
+                    step={0.05}
+                    value={save.voiceVolume}
+                    onChange={(e) => onUpdateSettings({ voiceVolume: Number(e.target.value) })}
+                    className="mt-2 h-1.5 w-full accent-cyan-400"
+                    aria-label="Voice Volume"
+                  />
+                </div>
 
                 <button
                   type="button"
@@ -643,6 +762,18 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                     {save.showFps ? 'ON' : 'OFF'}
                   </span>
                 </button>
+              </div>
+
+              <div className="rounded-xl border border-cyan-500/25 bg-[#061329] p-4">
+                <div className="flex items-center gap-2 text-xs font-extrabold text-cyan-300">
+                  <Info className="h-4 w-4" />
+                  QS ASTRAVA — BEYOND THE LIMITS
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                  {isBn
+                    ? 'QS ASTRAVA হলো ক্বালবে সালীম অ্যাপের ভেতর সংযুক্ত একটি নেক্সট-জেন ৩ডি অ্যাডভেঞ্চার গেমিং প্ল্যাটফর্ম—যেখানে স্কেলেটাল রিগড ৫টি মূল চরিত্র (রায়ান, আইরা, জায়েন, মীরা এবং বাংলাদেশের নাবিল) ও ইন্টারঅ্যাক্টিভ ৩ডি ওয়ার্ল্ড রয়েছে।'
+                    : 'QS ASTRAVA — BEYOND THE LIMITS is the next-gen 3D adventure gaming universe integrated inside Qalbe Salim, starring 5 original skeletal-rigged heroes (Rayan, Aira, Zayn, Mira & Nabil).'}
+                </p>
               </div>
 
               <div className="flex justify-end">

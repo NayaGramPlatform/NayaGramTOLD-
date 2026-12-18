@@ -16,7 +16,7 @@ import {
 import { QS_CHARACTERS, QS_OUTFITS } from '../storage/gameSave';
 import { gameSynth } from '../audio/soundSynth';
 import { characterVoice } from '../audio/characterVoice';
-import { ADVENTURE_CHAPTERS, COSMOS_NODES, OASIS_NPCS } from '../data/worldContent';
+import { COSMOS_NODES, OASIS_NPCS } from '../data/worldContent';
 import { CHARACTER_STORIES } from '../data/characterUniverse';
 import { characterAssetPipeline } from '../three/characterAssetPipeline';
 import {
@@ -26,9 +26,13 @@ import {
   CharacterRig,
 } from '../three/characterBuilder';
 import {
-  ADVENTURE_FINISH_DISTANCE,
-  AdventureWorldObjects,
-  buildAdventureScene,
+  buildAstravaLostKingdom,
+  getKingdomTerrainHeight,
+  getKingdomZoneAt,
+  LostKingdomSceneData,
+  resolvePlayerMovement,
+} from '../three/astravaKingdom';
+import {
   buildCreativeScene,
   buildEducationScene,
   buildMultiplayerPlazaScene,
@@ -44,19 +48,21 @@ import {
   syncCreativePropsGroup,
 } from '../three/worldBuilders';
 
-// Pre-allocated math helpers (zero per-frame GC allocation)
 const _camTarget = new THREE.Vector3();
 const _camLook = new THREE.Vector3();
 const _rayMouse = new THREE.Vector2();
 const _raycaster = new THREE.Raycaster();
 
 export interface VirtualInputState {
-  moveX: number; // -1..1
-  moveY: number; // -1..1
+  moveX: number; // -1..1 (horizontal / joystick X)
+  moveY: number; // -1..1 (vertical / joystick Y, negative = forward)
   jumpQueued: boolean;
   crouching: boolean;
   sprintHeld: boolean;
   waveQueued: boolean;
+  interactQueued: boolean;
+  lookDeltaX: number;
+  lookDeltaY: number;
   laneDelta: -1 | 0 | 1;
   placeQueued: boolean;
   puzzlePickQueued: number | null;
@@ -76,9 +82,14 @@ interface QSViewportProps {
   focusedCosmosId: string | null;
   localCompanionEnabled: boolean;
   virtualInputRef: React.MutableRefObject<VirtualInputState>;
+  onLoadingProgress?: (pct: number, stageBn: string, stageEn: string) => void;
   onStatsChange: (stats: LiveSessionStats) => void;
-  onCollectPoints: (amount: number, source: 'orb' | 'relic' | 'puzzle' | 'race' | 'npc') => void;
+  onCollectPoints: (
+    amount: number,
+    source: 'orb' | 'relic' | 'puzzle' | 'race' | 'npc' | 'shrine'
+  ) => void;
   onCollectRelicId: (relicId: string) => void;
+  onActivateShrine: (shrineId: string) => void;
   onAdventureCheckpoint: (run: AdventureSavedRun) => void;
   onAdventureVictory: (finalScore: number) => void;
   onInspectCosmos: (cosmosId: string) => void;
@@ -116,9 +127,11 @@ export const QSViewport: React.FC<QSViewportProps> = ({
   focusedCosmosId,
   localCompanionEnabled,
   virtualInputRef,
+  onLoadingProgress,
   onStatsChange,
   onCollectPoints,
   onCollectRelicId,
+  onActivateShrine,
   onAdventureCheckpoint,
   onAdventureVictory,
   onInspectCosmos,
@@ -158,9 +171,11 @@ export const QSViewport: React.FC<QSViewportProps> = ({
   };
 
   const callbacksRef = useRef({
+    onLoadingProgress,
     onStatsChange,
     onCollectPoints,
     onCollectRelicId,
+    onActivateShrine,
     onAdventureCheckpoint,
     onAdventureVictory,
     onInspectCosmos,
@@ -170,9 +185,11 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     onPlaceCreativeProp,
   });
   callbacksRef.current = {
+    onLoadingProgress,
     onStatsChange,
     onCollectPoints,
     onCollectRelicId,
+    onActivateShrine,
     onAdventureCheckpoint,
     onAdventureVictory,
     onInspectCosmos,
@@ -193,6 +210,8 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     const container = mountRef.current;
     if (!container) return;
 
+    callbacksRef.current.onLoadingProgress?.(18, 'WebGL ইঞ্জিন প্রস্তুত হচ্ছে...', 'Initializing WebGL2 Engine...');
+
     const isSoftwareGl = detectSoftwareWebGL();
     let renderer: THREE.WebGLRenderer;
     try {
@@ -208,7 +227,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     setWebglError(false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.12;
     renderer.shadowMap.enabled = !isSoftwareGl && saveRef.current.graphics !== 'low';
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -232,36 +251,39 @@ export const QSViewport: React.FC<QSViewportProps> = ({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x06162d);
-    scene.fog = new THREE.FogExp2(0x06162d, 0.0115);
+    scene.fog = new THREE.FogExp2(0x06162d, 0.0082);
 
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
     pmremGenerator.dispose();
 
-    const camera = new THREE.PerspectiveCamera(60, width / height, 0.15, 240);
-    camera.position.set(0, 4.8, 9.2);
+    const camera = new THREE.PerspectiveCamera(60, width / height, 0.15, 260);
+    camera.position.set(0, 6.2, 34);
 
-    // 3-Point Warm/Cool Studio Lighting
-    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x0f2e3a, 0.85);
+    // 3-Point Atmospheric Sunlight + Hemisphere Bounce + Cyan Rim
+    const hemiLight = new THREE.HemisphereLight(0xa5f3fc, 0x0a2936, 0.92);
     scene.add(hemiLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfff4e0, 1.85);
-    keyLight.position.set(22, 34, 18);
+    const keyLight = new THREE.DirectionalLight(0xfff5e4, 1.9);
+    keyLight.position.set(28, 44, 24);
     keyLight.castShadow = !isSoftwareGl && saveRef.current.graphics !== 'low';
-    keyLight.shadow.mapSize.set(1024, 1024);
-    keyLight.shadow.camera.left = -28;
-    keyLight.shadow.camera.right = 28;
-    keyLight.shadow.camera.top = 28;
-    keyLight.shadow.camera.bottom = -28;
+    keyLight.shadow.mapSize.set(
+      saveRef.current.graphics === 'high' ? 2048 : 1024,
+      saveRef.current.graphics === 'high' ? 2048 : 1024
+    );
+    keyLight.shadow.camera.left = -45;
+    keyLight.shadow.camera.right = 45;
+    keyLight.shadow.camera.top = 45;
+    keyLight.shadow.camera.bottom = -45;
     keyLight.shadow.camera.near = 2;
-    keyLight.shadow.camera.far = 90;
+    keyLight.shadow.camera.far = 120;
     keyLight.shadow.bias = -0.0005;
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
     const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.72);
-    rimLight.position.set(-18, 12, -22);
+    rimLight.position.set(-24, 16, -28);
     scene.add(rimLight);
 
     const worldGroup = new THREE.Group();
@@ -269,7 +291,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
 
     let rig: CharacterRig | null = null;
     let glider: THREE.Group | null = null;
-    let advData: AdventureWorldObjects | null = null;
+    let kingdomData: LostKingdomSceneData | null = null;
     let openData: OpenWorldObjects | null = null;
     let raceData: RacingWorldObjects | null = null;
     let puzzleData: PuzzleWorldObjects | null = null;
@@ -278,32 +300,32 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     let mpData: MultiplayerWorldObjects | null = null;
 
     const keys: Record<string, boolean> = {};
-    let laneIndex = 1;
-    const laneXs = [-2.8, 0, 2.8];
     let actorX = 0;
     let actorY = 0;
-    let actorZ = 0;
+    let actorZ = 26;
     let actorVelY = 0;
-    let actorYaw = 0;
-    let advSpeed = 11.5;
-    let advDistance = 0;
-    let advCheckpoint = 0;
-    let advOrbsInRun = 0;
-    const ADV_ORB_TARGET = 12;
-    let invulnTimer = 0;
+    let actorYaw = Math.PI;
+    let grounded = true;
+
+    // 3rd-person orbit camera angles
+    let camYaw = 0; // 0 = behind south facing north (-Z)
+    let camPitch = 0.34;
+    let camZoom = 9.2;
+
+    let kingdomCheckpoint = 0;
+    let kingdomOrbsInRun = 0;
     let landingPulse = 0;
     let interactPulse = 0;
     let waveTimer = 0;
     let pickupPulse = 0;
     let celebrateTimer = 0;
-    let climbTimer = 0;
+    let idleElapsed = 0;
+    let footstepAccum = 0;
     let currentAnimState: CharacterAnimState = 'idle';
     let currentExpression: CharacterExpression = 'friendly';
     let hearts = 3;
     let maxHearts = 3;
     let sessionScore = 0;
-    let combo = 0;
-    let trapped = false;
     let victory = false;
 
     // Racing state
@@ -325,25 +347,40 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     let puzzleRevealTimer = 0;
     let puzzleShowing = false;
 
-    // Orbit state
+    // Orbit state for non-adventure scenes
     let eduAzimuth = 0.45;
     let eduElevation = 0.52;
     let eduDistance = 30;
     let isDragging = false;
     let dragStartX = 0;
     let dragStartY = 0;
-    let pointerDownTime = 0;
     let swipeStartX = 0;
     let swipeStartY = 0;
 
     const activePrompt = { bn: null as string | null, en: null as string | null };
+    const interactState = {
+      canInteract: false,
+      labelBn: null as string | null,
+      labelEn: null as string | null,
+      targetType: '' as '' | 'shrine' | 'npc' | 'ally' | 'gate',
+      targetId: '',
+    };
     const collectedRelicIds = new Set<string>(saveRef.current.collectedRelicIds);
+    const activatedShrineIds = new Set<string>(saveRef.current.shrinesActivated);
 
     const disposeObjectTree = (obj: THREE.Object3D) => {
       characterAssetPipeline.disposeObjectTree(obj);
     };
 
+    const disposeKingdomResources = () => {
+      if (kingdomData) {
+        kingdomData.disposableTextures.forEach((t) => t.dispose());
+        kingdomData = null;
+      }
+    };
+
     const rebuildAvatar = () => {
+      callbacksRef.current.onLoadingProgress?.(68, '৩ডি চরিত্রের রিগ ও এনিমেশন প্রস্তুত হচ্ছে...', 'Loading 3D Skeletal Rig...');
       const charProf =
         QS_CHARACTERS.find((c) => c.id === saveRef.current.selectedCharacter) ?? QS_CHARACTERS[0];
       const outfit =
@@ -407,8 +444,8 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           gameSynth.play('win');
           if (puzzleRound >= PUZZLE_TOTAL_ROUNDS) {
             victory = true;
-            activePrompt.bn = 'অসাধারণ! হিকমাহ চেম্বারের চারটি ধাপই সমাধান হয়েছে!';
-            activePrompt.en = 'Brilliant! All 4 Hikmah Chamber rounds mastered!';
+            activePrompt.bn = 'অসাধারণ! ক্রিস্টাল স্যাংকটামের চারটি ধাপই সমাধান হয়েছে!';
+            activePrompt.en = 'Brilliant! All 4 Astrava Crystal Sanctum rounds mastered!';
           } else {
             startPuzzleRound(puzzleRound + 1);
           }
@@ -422,13 +459,18 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     };
 
     const rebuildWorld = (m: GameModeId, useSavedAdventureRun: boolean) => {
+      callbacksRef.current.onLoadingProgress?.(
+        42,
+        'আস্ত্রাভা ৩ডি ভূপৃষ্ঠ ও পরিবেশ তৈরি হচ্ছে...',
+        'Sculpting 3D Terrain & Atmosphere...'
+      );
+      disposeKingdomResources();
       while (worldGroup.children.length > 0) {
         const ch = worldGroup.children[0];
         worldGroup.remove(ch);
         disposeObjectTree(ch);
       }
 
-      advData = null;
       openData = null;
       raceData = null;
       puzzleData = null;
@@ -437,57 +479,71 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       mpData = null;
       collectedRelicIds.clear();
       saveRef.current.collectedRelicIds.forEach((id) => collectedRelicIds.add(id));
+      activatedShrineIds.clear();
+      saveRef.current.shrinesActivated.forEach((id) => activatedShrineIds.add(id));
 
       const charProf =
         QS_CHARACTERS.find((c) => c.id === saveRef.current.selectedCharacter) ?? QS_CHARACTERS[0];
       maxHearts = 3 + charProf.shieldCharges + (saveRef.current.upgrades.shield - 1);
       hearts = maxHearts;
       sessionScore = 0;
-      combo = 0;
-      trapped = false;
       victory = false;
-      invulnTimer = 0;
       landingPulse = 0;
       interactPulse = 0;
       waveTimer = 0;
       pickupPulse = 0;
       celebrateTimer = 0;
-      climbTimer = 0;
+      idleElapsed = 0;
       currentAnimState = 'idle';
       currentExpression = 'friendly';
-      actorX = 0;
-      actorY = 0;
-      actorZ = 0;
       actorVelY = 0;
-      actorYaw = 0;
-      laneIndex = 1;
-      advSpeed = 11.5 * charProf.speedBonus * (1 + (saveRef.current.upgrades.boots - 1) * 0.08);
-      advDistance = 0;
-      advCheckpoint = 0;
-      advOrbsInRun = 0;
       activePrompt.bn = null;
       activePrompt.en = null;
 
       const worldScene = new THREE.Scene();
+
       if (m === 'adventure') {
         const savedRun = useSavedAdventureRun ? saveRef.current.adventureSavedRun : null;
         if (savedRun) {
-          advDistance = savedRun.distance;
-          advCheckpoint = savedRun.checkpoint;
+          kingdomCheckpoint = savedRun.checkpoint;
+          actorX = savedRun.posX;
+          actorY = savedRun.posY;
+          actorZ = savedRun.posZ;
+          actorYaw = savedRun.yaw;
           sessionScore = savedRun.sessionScore;
-          advOrbsInRun = savedRun.orbsInRun;
+          kingdomOrbsInRun = savedRun.orbsInRun;
           hearts = Math.min(maxHearts, Math.max(1, savedRun.hearts));
-          if (savedRun.checkpoint > 0) {
-            activePrompt.bn = `চেকপয়েন্ট ${savedRun.checkpoint} থেকে পুনরায় যাত্রা শুরু হয়েছে!`;
-            activePrompt.en = `Resumed from Checkpoint ${savedRun.checkpoint}!`;
-          }
+          savedRun.activatedShrineIds.forEach((id) => activatedShrineIds.add(id));
+          savedRun.collectedKingdomRelicIds.forEach((id) => collectedRelicIds.add(id));
+          activePrompt.bn = `সংরক্ষিত অবস্থান (চেকপয়েন্ট ${savedRun.checkpoint}) থেকে যাত্রা শুরু হয়েছে!`;
+          activePrompt.en = `Resumed at Checkpoint ${savedRun.checkpoint} inside The Lost Kingdom!`;
+        } else {
+          kingdomCheckpoint = 0;
+          kingdomOrbsInRun = 0;
+          actorX = 0;
+          actorZ = 26;
+          actorY = getKingdomTerrainHeight(actorX, actorZ);
+          actorYaw = Math.PI;
+          activePrompt.bn = 'আস্ত্রাভা দুর্গ-প্রাঙ্গণে স্বাগতম! ৩টি প্রাচীন শ্রাইন জাগ্রত করে আকাশ-দ্বীপের স্যাংকচুয়ারি তোরণে পৌঁছান।';
+          activePrompt.en = 'Welcome to The Lost Kingdom! Awaken 3 Ancient Shrines and unlock the Sky Citadel Sanctuary Gate.';
         }
-        scene.background = new THREE.Color(0x061932);
-        (scene.fog as THREE.FogExp2).color.setHex(0x061932);
-        (scene.fog as THREE.FogExp2).density = 0.012;
-        advData = buildAdventureScene(worldScene, renderer, advDistance);
-        actorZ = 0;
-        actorYaw = Math.PI;
+
+        camYaw = 0;
+        camPitch = 0.34;
+        camZoom = saveRef.current.cameraMode === 'wide' ? 12.2 : saveRef.current.cameraMode === 'cinematic' ? 7.6 : 9.4;
+
+        scene.background = new THREE.Color(0x061b34);
+        (scene.fog as THREE.FogExp2).color.setHex(0x061b34);
+        (scene.fog as THREE.FogExp2).density = 0.0078;
+
+        kingdomData = buildAstravaLostKingdom(
+          worldScene,
+          renderer,
+          Array.from(collectedRelicIds),
+          Array.from(activatedShrineIds),
+          saveRef.current.selectedCharacter,
+          saveRef.current.graphics
+        );
       } else if (m === 'openworld') {
         scene.background = new THREE.Color(0x08223d);
         (scene.fog as THREE.FogExp2).color.setHex(0x08223d);
@@ -499,6 +555,8 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           saveRef.current.selectedCharacter,
           saveRef.current.graphics
         );
+        actorX = 0;
+        actorY = 0;
         actorZ = 10;
         actorYaw = Math.PI;
       } else if (m === 'racing') {
@@ -519,6 +577,8 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         (scene.fog as THREE.FogExp2).color.setHex(0x111536);
         (scene.fog as THREE.FogExp2).density = 0.011;
         puzzleData = buildPuzzleScene(worldScene, renderer);
+        actorX = 0;
+        actorY = 0;
         actorZ = 7;
         actorYaw = Math.PI;
         startPuzzleRound(1);
@@ -531,6 +591,8 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           renderer,
           saveRef.current.creativeStructures
         );
+        actorX = 0;
+        actorY = 0;
         actorZ = 6;
         actorYaw = Math.PI;
       } else if (m === 'education') {
@@ -551,6 +613,8 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           saveRef.current.selectedCharacter,
           saveRef.current.graphics
         );
+        actorX = 0;
+        actorY = 0;
         actorZ = 2;
         actorYaw = 0;
       }
@@ -563,6 +627,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       if (glider) glider.visible = m === 'racing';
       camera.fov = 60;
       camera.updateProjectionMatrix();
+      callbacksRef.current.onLoadingProgress?.(92, 'শ্যাডার ও আলো সমন্বয় হচ্ছে...', 'Compiling Shaders & Lighting...');
     };
 
     rebuildAvatar();
@@ -587,25 +652,112 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       },
     };
 
-    const triggerLane = (delta: -1 | 1) => {
-      if (modeRef.current !== 'adventure' || trapped || victory || pausedRef.current) return;
-      const next = Math.max(0, Math.min(2, laneIndex + delta));
-      if (next !== laneIndex) {
-        laneIndex = next;
-        gameSynth.play('dash');
+    let jumpQueuedFlag = false;
+    const triggerJump = () => {
+      if (victory || pausedRef.current) return;
+      if (modeRef.current === 'adventure') {
+        jumpQueuedFlag = true;
+      } else if (
+        actorY <= 0.05 &&
+        (modeRef.current === 'openworld' || modeRef.current === 'creative')
+      ) {
+        actorVelY = 9.8;
+        gameSynth.play('jump');
       }
     };
 
-    const triggerJump = () => {
-      if (trapped || victory || pausedRef.current) return;
-      if (
-        actorY <= 0.05 &&
-        (modeRef.current === 'adventure' ||
-          modeRef.current === 'openworld' ||
-          modeRef.current === 'creative')
-      ) {
-        actorVelY = 9.4;
-        gameSynth.play('jump');
+    const triggerAdventureInteract = () => {
+      if (modeRef.current !== 'adventure' || !kingdomData || victory || pausedRef.current) return;
+
+      if (interactState.targetType === 'shrine') {
+        const shrine = kingdomData.shrines.find((s) => s.id === interactState.targetId);
+        if (shrine && !shrine.activated) {
+          shrine.activated = true;
+          activatedShrineIds.add(shrine.id);
+          const cMat = shrine.crystal.material as THREE.MeshStandardMaterial;
+          cMat.color.setHex(0x10b981);
+          cMat.emissive.setHex(0x10b981);
+          cMat.emissiveIntensity = 1.5;
+          (shrine.beam.material as THREE.MeshBasicMaterial).color.setHex(0x34d399);
+          (shrine.beam.material as THREE.MeshBasicMaterial).opacity = 0.36;
+
+          interactPulse = 1;
+          celebrateTimer = 1.3;
+          sessionScore += 90;
+          gameSynth.play('shrine');
+          callbacksRef.current.onCollectPoints(90, 'shrine');
+          callbacksRef.current.onActivateShrine(shrine.id);
+
+          const count = kingdomData.shrines.filter((s) => s.activated).length;
+          if (count === kingdomData.shrines.length) {
+            (kingdomData.sanctuaryGate.portalMesh.material as THREE.MeshBasicMaterial).opacity = 0.78;
+            activePrompt.bn = `সবগুলো শ্রাইন (${count}/৩) জাগ্রত হয়েছে! আকাশ-দ্বীপের স্যাংকচুয়ারি তোরণে প্রবেশ করুন!`;
+            activePrompt.en = `All 3 Ancient Shrines Awakened! Enter the Sanctuary Gate on Sky Island Crown!`;
+          } else {
+            activePrompt.bn = `${shrine.nameBn} জাগ্রত হয়েছে! (${count}/৩ শ্রাইন সম্পন্ন)`;
+            activePrompt.en = `${shrine.nameEn} Awakened! (${count}/3 Shrines Active)`;
+          }
+
+          callbacksRef.current.onAdventureCheckpoint({
+            checkpoint: kingdomCheckpoint,
+            posX: actorX,
+            posY: actorY,
+            posZ: actorZ,
+            yaw: actorYaw,
+            sessionScore,
+            orbsInRun: kingdomOrbsInRun,
+            hearts,
+            activatedShrineIds: Array.from(activatedShrineIds),
+            collectedKingdomRelicIds: Array.from(collectedRelicIds),
+            updatedAt: Date.now(),
+          });
+        }
+      } else if (interactState.targetType === 'npc') {
+        const npcInfo = OASIS_NPCS.find((x) => x.id === interactState.targetId);
+        if (npcInfo) {
+          interactPulse = 1;
+          activePrompt.bn = `${npcInfo.nameBn} (${npcInfo.titleBn}): “${npcInfo.dialogueBn}”`;
+          activePrompt.en = `${npcInfo.nameEn} (${npcInfo.titleEn}): "${npcInfo.dialogueEn}"`;
+          callbacksRef.current.onMeetNpc(npcInfo.id);
+          gameSynth.play('puzzle');
+        }
+      } else if (interactState.targetType === 'ally') {
+        const cid = interactState.targetId as CharacterId;
+        const story = CHARACTER_STORIES[cid];
+        const allyProf = QS_CHARACTERS.find((c) => c.id === cid);
+        if (story && allyProf) {
+          interactPulse = 1;
+          waveTimer = 1.4;
+          activePrompt.bn = story.companionReplyBn;
+          activePrompt.en = story.companionReplyEn;
+          characterVoice.speak(
+            allyProf,
+            saveRef.current.language === 'bn' ? story.greetingBn : story.greetingEn,
+            {
+              enabled: saveRef.current.voiceEnabled,
+              volume: saveRef.current.voiceVolume,
+              lang: saveRef.current.language,
+            }
+          );
+          callbacksRef.current.onMeetAlly(cid);
+          gameSynth.play('puzzle');
+        }
+      } else if (interactState.targetType === 'gate') {
+        const activeCount = kingdomData.shrines.filter((s) => s.activated).length;
+        if (activeCount >= kingdomData.shrines.length) {
+          victory = true;
+          celebrateTimer = 4.5;
+          sessionScore += 200;
+          gameSynth.play('win');
+          activePrompt.bn = 'অভিনন্দন! আপনি ASTRAVA: THE LOST KINGDOM সম্পূর্ণ জয় করেছেন!';
+          activePrompt.en = 'Victory! You mastered ASTRAVA: THE LOST KINGDOM!';
+          callbacksRef.current.onCollectPoints(200, 'orb');
+          callbacksRef.current.onAdventureVictory(sessionScore);
+        } else {
+          activePrompt.bn = `স্যাংকচুয়ারি তোরণ খুলতে এখনও ${kingdomData.shrines.length - activeCount}টি শ্রাইন জাগ্রত করতে হবে!`;
+          activePrompt.en = `Awaken ${kingdomData.shrines.length - activeCount} more Shrine(s) to unseal the Sanctuary Gate!`;
+          gameSynth.play('ui');
+        }
       }
     };
 
@@ -633,18 +785,15 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       keys[e.code] = true;
       gameSynth.unlock();
 
-      if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
-        if (modeRef.current === 'adventure') triggerLane(-1);
-      } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
-        if (modeRef.current === 'adventure') triggerLane(1);
-      } else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
-        if (modeRef.current === 'adventure') triggerJump();
+      if (e.code === 'Space') {
+        triggerJump();
       } else if (e.code === 'KeyF') {
         waveTimer = 1.6;
         currentExpression = 'happy';
         gameSynth.play('ui');
       } else if (e.code === 'KeyE') {
         if (modeRef.current === 'creative') triggerCreativePlace();
+        if (modeRef.current === 'adventure') triggerAdventureInteract();
       } else if (modeRef.current === 'puzzle') {
         if (e.code === 'Digit1') handlePuzzlePick(0);
         if (e.code === 'Digit2') handlePuzzlePick(1);
@@ -691,16 +840,6 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           }
         }
       }
-
-      if (modeRef.current === 'adventure' && !trapped && !victory) {
-        if (clientX - rect.left < rect.width * 0.44) {
-          triggerLane(-1);
-        } else if (clientX - rect.left > rect.width * 0.56) {
-          triggerLane(1);
-        } else {
-          triggerJump();
-        }
-      }
     };
 
     const onPointerDown = (e: PointerEvent) => {
@@ -710,20 +849,23 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       dragStartY = e.clientY;
       swipeStartX = e.clientX;
       swipeStartY = e.clientY;
-      pointerDownTime = performance.now();
     };
 
     const onPointerMove = (e: PointerEvent) => {
       if (!isDragging) return;
-      if (
+      const dx = e.clientX - dragStartX;
+      const dy = e.clientY - dragStartY;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+
+      if (modeRef.current === 'adventure' || modeRef.current === 'openworld') {
+        camYaw -= dx * 0.0075;
+        camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.0055, 0.12, 0.92);
+      } else if (
         modeRef.current === 'education' ||
         modeRef.current === 'puzzle' ||
         modeRef.current === 'multiplayer'
       ) {
-        const dx = e.clientX - dragStartX;
-        const dy = e.clientY - dragStartY;
-        dragStartX = e.clientX;
-        dragStartY = e.clientY;
         eduAzimuth -= dx * 0.007;
         eduElevation = THREE.MathUtils.clamp(eduElevation + dy * 0.005, 0.2, 1.25);
       }
@@ -734,22 +876,6 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       isDragging = false;
       const dx = e.clientX - swipeStartX;
       const dy = e.clientY - swipeStartY;
-      const elapsed = performance.now() - pointerDownTime;
-
-      if (
-        modeRef.current === 'adventure' &&
-        !pausedRef.current &&
-        elapsed < 380 &&
-        (Math.abs(dx) > 36 || dy < -36)
-      ) {
-        if (Math.abs(dx) > Math.abs(dy)) {
-          triggerLane(dx > 0 ? 1 : -1);
-        } else if (dy < -36) {
-          triggerJump();
-        }
-        return;
-      }
-
       if (Math.hypot(dx, dy) < 12) {
         handleSceneClick(e.clientX, e.clientY);
       }
@@ -758,6 +884,8 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     const onWheel = (e: WheelEvent) => {
       if (modeRef.current === 'education') {
         eduDistance = THREE.MathUtils.clamp(eduDistance + e.deltaY * 0.015, 12, 48);
+      } else if (modeRef.current === 'adventure') {
+        camZoom = THREE.MathUtils.clamp(camZoom + e.deltaY * 0.006, 5.5, 15.5);
       }
     };
 
@@ -765,7 +893,6 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       ev.preventDefault();
       setWebglError(true);
     };
-
     const onContextRestored = () => {
       setWebglError(false);
     };
@@ -826,18 +953,21 @@ export const QSViewport: React.FC<QSViewportProps> = ({
 
     const emitHud = (elapsed: number, speedKmh = 0) => {
       const activeM = modeRef.current;
-      const chapterIdx = Math.min(
-        ADVENTURE_CHAPTERS.length - 1,
-        Math.floor((advDistance / ADVENTURE_FINISH_DISTANCE) * ADVENTURE_CHAPTERS.length)
-      );
+      const shrineActiveCount = kingdomData
+        ? kingdomData.shrines.filter((s) => s.activated).length
+        : activatedShrineIds.size;
+      const shrineTotalCount = kingdomData ? kingdomData.shrines.length : 3;
+      const zone =
+        activeM === 'adventure'
+          ? getKingdomZoneAt(actorX, actorY, actorZ)
+          : { bn: 'আস্ত্রাভা ওয়ার্ল্ড', en: 'Astrava Realm' };
 
       let objectiveBn: string | null = null;
       let objectiveEn: string | null = null;
 
       if (activeM === 'adventure') {
-        const remainingM = Math.max(0, Math.round(ADVENTURE_FINISH_DISTANCE - advDistance));
-        objectiveBn = `চেকপয়েন্ট ${advCheckpoint}/৩ · তোরণ বাকি ${remainingM}মি`;
-        objectiveEn = `Checkpoints ${advCheckpoint}/3 · Sanctuary ${remainingM}m ahead`;
+        objectiveBn = `শ্রাইন ${shrineActiveCount}/${shrineTotalCount} · রিলিক ${collectedRelicIds.size}/৮ · চেকপয়েন্ট ${kingdomCheckpoint}/৩`;
+        objectiveEn = `Shrines ${shrineActiveCount}/${shrineTotalCount} · Relics ${collectedRelicIds.size}/8 · Checkpoints ${kingdomCheckpoint}/3`;
       } else if (activeM === 'openworld') {
         objectiveBn = `রিলিক ${collectedRelicIds.size}/6 · প্রাজ্ঞ গাইড ${saveRef.current.npcMet.length}/4`;
         objectiveEn = `Relics ${collectedRelicIds.size}/6 · Elders ${saveRef.current.npcMet.length}/4`;
@@ -865,27 +995,34 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         puzzleTotal: puzzleSequence.length,
         puzzleRound,
         creativeCount: saveRef.current.creativeStructures.length,
-        combo,
+        combo: shrineActiveCount,
         adventureProgressPct: Math.min(
           100,
-          Math.round((advDistance / ADVENTURE_FINISH_DISTANCE) * 100)
+          Math.round((shrineActiveCount / Math.max(1, shrineTotalCount)) * 100)
         ),
-        adventureCheckpoint: advCheckpoint,
+        adventureCheckpoint: kingdomCheckpoint,
         adventureTotalCheckpoints: 3,
-        adventureOrbsCollected: advOrbsInRun,
-        adventureOrbTarget: ADV_ORB_TARGET,
+        adventureOrbsCollected: kingdomOrbsInRun,
+        adventureOrbTarget: 24,
+        shrinesActivatedCount: shrineActiveCount,
+        shrinesTotalCount: shrineTotalCount,
         openRelicsCollected: collectedRelicIds.size,
-        openRelicsTotal: 6,
+        openRelicsTotal: activeM === 'adventure' ? 8 : 6,
+        zoneNameBn: zone.bn,
+        zoneNameEn: zone.en,
+        canInteract: interactState.canInteract,
+        interactLabelBn: interactState.labelBn,
+        interactLabelEn: interactState.labelEn,
         animState: currentAnimState,
         expression: currentExpression,
-        chapterBn: ADVENTURE_CHAPTERS[chapterIdx].bn,
-        chapterEn: ADVENTURE_CHAPTERS[chapterIdx].en,
+        chapterBn: zone.bn,
+        chapterEn: zone.en,
         objectiveBn,
         objectiveEn,
         promptBn: activePrompt.bn,
         promptEn: activePrompt.en,
         paused: pausedRef.current,
-        trapped,
+        trapped: false,
         victory,
       });
       lastHudEmit = elapsed;
@@ -913,18 +1050,31 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       const charProf =
         QS_CHARACTERS.find((c) => c.id === curSave.selectedCharacter) ?? QS_CHARACTERS[0];
       const magnetRadius =
-        (1.35 + (curSave.upgrades.lantern - 1) * 0.25) * charProf.magnetBonus;
+        (1.45 + (curSave.upgrades.lantern - 1) * 0.25) * charProf.magnetBonus;
       const speedMult = charProf.speedBonus * (1 + (curSave.upgrades.boots - 1) * 0.08);
       const vIn = virtualInputRef.current;
 
-      if (!pausedRef.current) {
-        if (vIn.laneDelta !== 0) {
-          triggerLane(vIn.laneDelta);
-          vIn.laneDelta = 0;
+      // Consume queued look drag deltas from right touch-orbit pad
+      if (vIn.lookDeltaX !== 0 || vIn.lookDeltaY !== 0) {
+        if (activeMode === 'adventure' || activeMode === 'openworld') {
+          camYaw -= vIn.lookDeltaX * 0.0085;
+          camPitch = THREE.MathUtils.clamp(camPitch + vIn.lookDeltaY * 0.006, 0.12, 0.92);
+        } else {
+          eduAzimuth -= vIn.lookDeltaX * 0.0075;
+          eduElevation = THREE.MathUtils.clamp(eduElevation + vIn.lookDeltaY * 0.0055, 0.2, 1.25);
         }
+        vIn.lookDeltaX = 0;
+        vIn.lookDeltaY = 0;
+      }
+
+      if (!pausedRef.current) {
         if (vIn.jumpQueued) {
           triggerJump();
           vIn.jumpQueued = false;
+        }
+        if (vIn.interactQueued) {
+          triggerAdventureInteract();
+          vIn.interactQueued = false;
         }
         if (vIn.placeQueued) {
           triggerCreativePlace();
@@ -947,215 +1097,392 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         }
       }
 
-      if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
-      if (landingPulse > 0) landingPulse = Math.max(0, landingPulse - dt * 3.4);
+      if (landingPulse > 0) landingPulse = Math.max(0, landingPulse - dt * 3.2);
       if (interactPulse > 0) interactPulse = Math.max(0, interactPulse - dt * 1.4);
       if (waveTimer > 0) waveTimer = Math.max(0, waveTimer - dt);
       if (pickupPulse > 0) pickupPulse = Math.max(0, pickupPulse - dt * 2.2);
       if (celebrateTimer > 0) celebrateTimer = Math.max(0, celebrateTimer - dt);
-      if (climbTimer > 0) climbTimer = Math.max(0, climbTimer - dt);
 
       const isCrouching = Boolean(keys['KeyC'] || keys['ShiftRight'] || vIn.crouching);
       const isSprinting = Boolean(keys['ShiftLeft'] || vIn.sprintHeld);
 
-      // 1. ADVENTURE WORLD (First Playable Campaign World)
-      if (activeMode === 'adventure' && advData && rig) {
-        const activeRun = !trapped && !victory && !pausedRef.current;
-        const speed = activeRun
-          ? advSpeed * (1 + Math.min(0.45, advDistance / 420)) * (isSprinting ? 1.22 : 1)
-          : 0;
-
-        advDistance += speed * dt;
-        advData.trackTex.offset.y -= dt * speed * 0.16;
-        for (const arch of advData.arches) {
-          arch.position.z += dt * speed;
-          if (arch.position.z > 12) arch.position.z -= 132;
+      // ------------------------------------------------------------------
+      // 1. FLAGSHIP REALM: ASTRAVA: THE LOST KINGDOM
+      // ------------------------------------------------------------------
+      if (activeMode === 'adventure' && kingdomData && rig) {
+        let inRight = 0;
+        let inForward = 0;
+        if (!pausedRef.current && !victory) {
+          inRight =
+            (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) -
+            (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) +
+            vIn.moveX;
+          inForward =
+            (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) -
+            (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) -
+            vIn.moveY;
+        }
+        const inputLen = Math.hypot(inRight, inForward);
+        if (inputLen > 1) {
+          inRight /= inputLen;
+          inForward /= inputLen;
         }
 
-        // Move & check Checkpoint / Finish Gates
-        for (const gate of advData.gates) {
-          if (gate.group.visible) {
-            gate.group.position.z = -(gate.triggerDistance - advDistance);
-            gate.ring.rotation.z = Math.sin(elapsed * 2 + gate.index) * 0.08;
-            if (!gate.triggered && Math.abs(advDistance - gate.triggerDistance) < 5) {
-              climbTimer = Math.max(climbTimer, 0.35);
-            }
-            if (!gate.triggered && advDistance >= gate.triggerDistance) {
-              gate.triggered = true;
-              interactPulse = 1;
-              celebrateTimer = 1.4;
-              currentExpression = 'happy';
-              if (gate.kind === 'checkpoint') {
-                advCheckpoint = gate.index;
-                sessionScore += 40;
-                hearts = Math.min(maxHearts, hearts + 1);
-                gameSynth.play('puzzle');
-                activePrompt.bn = `চেকপয়েন্ট ${gate.index}/৩ অতিক্রান্ত! (+৪০ পয়েন্ট ও সেভ সম্পন্ন)`;
-                activePrompt.en = `Checkpoint ${gate.index}/3 Reached! (+40 pts & Run Saved)`;
-                callbacksRef.current.onCollectPoints(40, 'orb');
-                callbacksRef.current.onAdventureCheckpoint({
-                  checkpoint: advCheckpoint,
-                  distance: gate.triggerDistance,
-                  sessionScore,
-                  orbsInRun: advOrbsInRun,
-                  hearts,
-                  updatedAt: Date.now(),
-                });
-              } else {
-                victory = true;
-                sessionScore += 150;
-                celebrateTimer = 4.0;
-                gameSynth.play('win');
-                activePrompt.bn = 'অভিনন্দন! আপনি শান্তির তোরণে পৌঁছে অ্যাডভেঞ্চার জয় করেছেন!';
-                activePrompt.en = 'Victory! You crossed the Sanctuary Gate!';
-                callbacksRef.current.onCollectPoints(150, 'orb');
-                callbacksRef.current.onAdventureVictory(sessionScore);
-              }
-            }
-            if (gate.group.position.z > 14) {
-              gate.group.visible = false;
-            }
+        // Camera-relative world XZ direction (camYaw = 0 faces -Z)
+        const fwdX = -Math.sin(camYaw);
+        const fwdZ = -Math.cos(camYaw);
+        const rightX = Math.cos(camYaw);
+        const rightZ = -Math.sin(camYaw);
+
+        const moveDirX = rightX * inRight + fwdX * inForward;
+        const moveDirZ = rightZ * inRight + fwdZ * inForward;
+        const postureMult = isCrouching ? 0.58 : isSprinting ? 1.42 : 1.0;
+        const moveSpeed = 9.4 * speedMult * postureMult;
+
+        const step = resolvePlayerMovement(
+          { x: actorX, y: actorY, z: actorZ, velY: actorVelY },
+          moveDirX * moveSpeed * dt,
+          moveDirZ * moveSpeed * dt,
+          dt,
+          {
+            jumpRequested: jumpQueuedFlag,
+            obstacles: kingdomData.obstacles,
+            jumpSpeed: 11.4,
           }
+        );
+        if (jumpQueuedFlag && !step.grounded && actorVelY <= 0.1 && step.velY > 5) {
+          gameSynth.play('jump');
+        }
+        jumpQueuedFlag = false;
+
+        if (step.justLanded) {
+          landingPulse = 1;
+          gameSynth.play('land');
+        }
+        if (step.hitWindLift) {
+          gameSynth.play('windlift');
+          activePrompt.bn = 'বায়ু-লিফট সক্রিয়! ভাসমান আকাশ-দ্বীপে আরোহণ করছেন!';
+          activePrompt.en = 'Wind-Lift Updraft! Ascending toward the Floating Crystal Islands!';
         }
 
-        const targetX = laneXs[laneIndex];
-        const prevX = actorX;
-        actorX = THREE.MathUtils.damp(actorX, targetX, 13, dt);
-        if (actorY > 0 || actorVelY > 0) {
-          actorY += actorVelY * dt;
-          actorVelY -= 25 * dt;
-          if (actorY <= 0) {
-            actorY = 0;
-            actorVelY = 0;
-            landingPulse = 1;
-          }
-        }
+        actorX = step.x;
+        actorY = step.y;
+        actorZ = step.z;
+        actorVelY = step.velY;
+        grounded = step.grounded;
 
-        for (const orb of advData.orbs) {
-          orb.position.z += dt * speed;
-          orb.rotation.y += dt * 2.5;
-          if (orb.position.z > 9) {
-            orb.position.z -= 105;
-            orb.position.x = laneXs[Math.floor(Math.random() * 3)];
-            orb.visible = true;
-          }
-          if (activeRun && orb.visible) {
-            const dist = Math.hypot(orb.position.x - actorX, orb.position.z - actorZ);
-            if (dist < magnetRadius + 0.5 && Math.abs(orb.position.y - (actorY + 0.9)) < 1.35) {
-              orb.visible = false;
-              sessionScore += 15;
-              advOrbsInRun++;
-              combo++;
-              pickupPulse = 0.85;
-              currentExpression = 'happy';
-              gameSynth.play('collect');
-              callbacksRef.current.onCollectPoints(15, 'orb');
+        let yawDelta = 0;
+        if (inputLen > 0.08) {
+          idleElapsed = 0;
+          const targetYaw = Math.atan2(moveDirX, moveDirZ);
+          let diff = targetYaw - actorYaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          yawDelta = diff;
+          actorYaw += diff * Math.min(1, dt * 11);
+
+          if (grounded && !isCrouching) {
+            footstepAccum += moveSpeed * inputLen * dt;
+            if (footstepAccum > 2.35) {
+              footstepAccum = 0;
+              gameSynth.play('footstep');
             }
           }
+        } else {
+          idleElapsed += dt;
         }
 
-        for (const trap of advData.traps) {
-          trap.position.z += dt * speed;
-          if (trap.position.z > 9) {
-            trap.position.z -= 96;
-            trap.position.x = laneXs[Math.floor(Math.random() * 3)];
-          }
-          if (activeRun && invulnTimer <= 0) {
-            const dx = Math.abs(trap.position.x - actorX);
-            const dz = Math.abs(trap.position.z - actorZ);
-            if (dx < 1.05 && dz < 0.85 && actorY < 1.1) {
-              hearts = Math.max(0, hearts - 1);
-              combo = 0;
-              invulnTimer = 1.25;
-              currentExpression = 'surprised';
-              gameSynth.play('trap');
-              if (hearts <= 0) {
-                trapped = true;
-              }
-            }
-          }
-        }
-
-        rig.root.position.set(actorX, actorY, actorZ);
-        rig.root.rotation.y = Math.PI;
-        rig.shieldRing.visible = invulnTimer > 0 || hearts > 1;
-        const lean = THREE.MathUtils.clamp((prevX - actorX) * 10, -1, 1);
-
-        currentAnimState = victory || celebrateTimer > 0
-          ? 'celebrate'
-          : waveTimer > 0
-            ? 'wave'
-            : actorY > 0.08
-              ? 'jump'
-              : landingPulse > 0.25
-                ? 'land'
-                : isCrouching
-                  ? 'crouch'
-                  : climbTimer > 0
-                    ? 'climb'
-                    : pickupPulse > 0.25
-                      ? 'pickup'
-                      : Math.abs(lean) > 0.3
-                        ? 'turn'
-                        : activeRun && (isSprinting || advDistance > 120)
-                          ? 'sprint'
-                          : activeRun
-                            ? 'run'
+        // Dynamic AnimationMixer state resolution
+        currentAnimState =
+          victory || celebrateTimer > 0
+            ? 'celebrate'
+            : waveTimer > 0
+              ? 'wave'
+              : !grounded
+                ? 'jump'
+                : landingPulse > 0.28
+                  ? 'land'
+                  : interactPulse > 0.25
+                    ? 'interact'
+                    : isCrouching
+                      ? 'crouch'
+                      : inputLen > 0.08
+                        ? Math.abs(yawDelta) > 1.25
+                          ? 'turn'
+                          : isSprinting
+                            ? 'sprint'
+                            : inputLen > 0.72
+                              ? 'run'
+                              : 'walk'
+                        : idleElapsed > 6.5 && idleElapsed % 9 < 3.0
+                          ? 'idle_signature'
+                          : idleElapsed > 3.2 && idleElapsed % 9 >= 3.0 && idleElapsed % 9 < 5.4
+                            ? 'look_around'
                             : 'idle';
 
-        if (!victory && invulnTimer <= 0 && combo === 0 && activeRun) {
-          currentExpression = 'focused';
-        }
-
+        rig.root.position.set(actorX, actorY, actorZ);
+        rig.root.rotation.y = actorYaw;
+        rig.shieldRing.visible = hearts > 1 || step.hitWindLift;
         animateCharacterRig(
           rig,
           elapsed,
-          activeRun ? (isSprinting ? 1.5 : 1.15) : 0,
-          actorY > 0.08,
-          lean,
+          inputLen > 0.08 ? Math.min(1.5, inputLen * (isSprinting ? 1.45 : 1)) : 0,
+          !grounded,
+          THREE.MathUtils.clamp(yawDelta * 0.65, -1, 1),
           curSave.reducedMotion,
           {
             landingPulse,
             interactPulse,
             animState: currentAnimState,
-            expression: currentExpression,
+            expression: victory ? 'happy' : !grounded ? 'focused' : currentExpression,
             lipSyncWeight: characterVoice.getLipSyncWeight(),
             dt,
           }
         );
 
-        const camDist = curSave.cameraMode === 'wide' ? 10.5 : curSave.cameraMode === 'cinematic' ? 6.8 : 7.8;
-        const camH = curSave.cameraMode === 'wide' ? 5.6 : curSave.cameraMode === 'cinematic' ? 3.5 : 4.2;
-        _camTarget.set(actorX * 0.55, camH + actorY * 0.35, camDist);
-        _camLook.set(actorX * 0.35, 1.4, -10);
-        camera.position.lerp(_camTarget, 1 - Math.exp(-8 * rawDt));
+        // Environmental Animations: River flow, Waterfall & Spray particles, Wind-lift rings
+        kingdomData.riverMat.map!.offset.x -= dt * 0.32;
+        kingdomData.waterfallMat.map!.offset.y += dt * 1.15;
+        const sArr = kingdomData.sprayPoints.geometry.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < sArr.count; i++) {
+          let py = sArr.getY(i) + dt * 1.8;
+          if (py > 2.6) py = 0.05;
+          sArr.setY(i, py);
+        }
+        sArr.needsUpdate = true;
+        kingdomData.windLiftRings.forEach((r, idx) => {
+          r.position.y =
+            (idx === 0 ? getKingdomTerrainHeight(26, -6) : getKingdomTerrainHeight(16, -20)) +
+            0.35 +
+            Math.sin(elapsed * 4 + idx) * 0.25;
+        });
+
+        // Animate & collect Starlight Orbs
+        for (const orb of kingdomData.orbs) {
+          if (orb.collected) continue;
+          orb.mesh.rotation.y += dt * 2.2;
+          orb.mesh.position.y = orb.y + Math.sin(elapsed * 3 + orb.x) * 0.14;
+          const dist3D = Math.hypot(orb.x - actorX, orb.y - (actorY + 0.9), orb.z - actorZ);
+          if (dist3D < magnetRadius + 0.35) {
+            orb.collected = true;
+            orb.mesh.visible = false;
+            kingdomOrbsInRun++;
+            sessionScore += 15;
+            pickupPulse = 0.85;
+            currentExpression = 'happy';
+            gameSynth.play('collect');
+            callbacksRef.current.onCollectPoints(15, 'orb');
+          }
+        }
+
+        // Animate & collect Astral Relics
+        for (const relic of kingdomData.relics) {
+          if (relic.collected) continue;
+          relic.group.rotation.y += dt * 1.8;
+          relic.group.position.y = relic.y + Math.sin(elapsed * 2.6 + relic.x) * 0.18;
+          const dist3D = Math.hypot(relic.x - actorX, relic.y - (actorY + 0.9), relic.z - actorZ);
+          if (dist3D < magnetRadius + 0.55) {
+            relic.collected = true;
+            collectedRelicIds.add(relic.id);
+            relic.group.visible = false;
+            sessionScore += 55;
+            pickupPulse = 1;
+            interactPulse = 1;
+            currentExpression = 'happy';
+            gameSynth.play('collect');
+            callbacksRef.current.onCollectPoints(55, 'relic');
+            callbacksRef.current.onCollectRelicId(relic.id);
+            activePrompt.bn = `${relic.nameBn} সংগৃহীত হয়েছে! (${collectedRelicIds.size}/৮)`;
+            activePrompt.en = `${relic.nameEn} Collected! (${collectedRelicIds.size}/8)`;
+          }
+        }
+
+        // Animate Shrines
+        for (const s of kingdomData.shrines) {
+          s.crystal.rotation.y += dt * (s.activated ? 2.4 : 1.0);
+          s.crystal.position.y = s.y + 2.3 + Math.sin(elapsed * 2.2) * 0.14;
+          s.ring.rotation.z += dt * (s.activated ? 1.5 : 0.4);
+        }
+
+        // Checkpoints (Heal & Auto-Save full 3D position)
+        for (const cp of kingdomData.checkpoints) {
+          cp.ring.rotation.z += dt * 0.8;
+          if (
+            !cp.reached &&
+            Math.hypot(cp.x - actorX, cp.z - actorZ) < 2.8 &&
+            Math.abs(cp.y - actorY) < 2.4
+          ) {
+            cp.reached = true;
+            kingdomCheckpoint = Math.max(kingdomCheckpoint, cp.index);
+            hearts = Math.min(maxHearts, hearts + 1);
+            sessionScore += 40;
+            (cp.ring.material as THREE.MeshBasicMaterial).color.setHex(0x10b981);
+            gameSynth.play('checkpoint');
+            activePrompt.bn = `${cp.nameBn} সুরক্ষিত! (+৪০ পয়েন্ট ও সেভ সম্পন্ন)`;
+            activePrompt.en = `${cp.nameEn} Activated! (+40 pts & Progress Saved)`;
+            callbacksRef.current.onCollectPoints(40, 'orb');
+            callbacksRef.current.onAdventureCheckpoint({
+              checkpoint: kingdomCheckpoint,
+              posX: cp.x,
+              posY: cp.y,
+              posZ: cp.z,
+              yaw: actorYaw,
+              sessionScore,
+              orbsInRun: kingdomOrbsInRun,
+              hearts,
+              activatedShrineIds: Array.from(activatedShrineIds),
+              collectedKingdomRelicIds: Array.from(collectedRelicIds),
+              updatedAt: Date.now(),
+            });
+          }
+        }
+
+        // Animate Ally Rigs (with THREE.AnimationMixer!)
+        kingdomData.allyGroups.forEach((ally, idx) => {
+          const d = Math.hypot(ally.x - actorX, ally.z - actorZ);
+          const near = d < 3.8 && Math.abs(ally.y - actorY) < 2.4;
+          if (near) {
+            const toPlayer = Math.atan2(actorX - ally.x, actorZ - ally.z);
+            ally.rig.root.rotation.y = THREE.MathUtils.lerp(ally.rig.root.rotation.y, toPlayer, 0.12);
+          }
+          animateCharacterRig(
+            ally.rig,
+            elapsed + idx * 0.85,
+            0,
+            false,
+            0,
+            curSave.reducedMotion,
+            {
+              animState: near ? 'wave' : idx % 2 === 0 ? 'idle_signature' : 'idle',
+              expression: near ? 'happy' : 'friendly',
+              lipSyncWeight: near ? characterVoice.getLipSyncWeight() : 0,
+              dt,
+            }
+          );
+        });
+
+        // Proximity detection for Contextual Interact CTA (`E` / Interact Button)
+        interactState.canInteract = false;
+        interactState.labelBn = null;
+        interactState.labelEn = null;
+        interactState.targetType = '';
+        interactState.targetId = '';
+
+        for (const s of kingdomData.shrines) {
+          if (
+            !s.activated &&
+            Math.hypot(s.x - actorX, s.z - actorZ) < 3.5 &&
+            Math.abs(s.y - actorY) < 2.6
+          ) {
+            interactState.canInteract = true;
+            interactState.labelBn = `${s.nameBn} জাগ্রত করুন`;
+            interactState.labelEn = `Awaken ${s.nameEn}`;
+            interactState.targetType = 'shrine';
+            interactState.targetId = s.id;
+            break;
+          }
+        }
+
+        if (!interactState.canInteract) {
+          const gateDist = Math.hypot(
+            kingdomData.sanctuaryGate.x - actorX,
+            kingdomData.sanctuaryGate.z - actorZ
+          );
+          if (gateDist < 3.8 && Math.abs(kingdomData.sanctuaryGate.y - actorY) < 2.8) {
+            interactState.canInteract = true;
+            interactState.labelBn = 'স্যাংকচুয়ারি তোরণে প্রবেশ';
+            interactState.labelEn = 'Enter Sanctuary Gate';
+            interactState.targetType = 'gate';
+            interactState.targetId = 'sanctuary_gate';
+            // Auto-complete if player walks straight into awakened portal
+            if (
+              !victory &&
+              gateDist < 2.2 &&
+              kingdomData.shrines.every((s) => s.activated)
+            ) {
+              triggerAdventureInteract();
+            }
+          }
+        }
+
+        if (!interactState.canInteract) {
+          for (const npc of kingdomData.npcGroups) {
+            if (Math.hypot(npc.x - actorX, npc.z - actorZ) < 3.4 && Math.abs(npc.y - actorY) < 2.4) {
+              interactState.canInteract = true;
+              interactState.labelBn = `${npc.nameBn}-এর সাথে কথা বলুন`;
+              interactState.labelEn = `Speak with ${npc.nameEn}`;
+              interactState.targetType = 'npc';
+              interactState.targetId = npc.id;
+              break;
+            }
+          }
+        }
+
+        if (!interactState.canInteract) {
+          for (const ally of kingdomData.allyGroups) {
+            if (Math.hypot(ally.x - actorX, ally.z - actorZ) < 3.4 && Math.abs(ally.y - actorY) < 2.4) {
+              const p = QS_CHARACTERS.find((c) => c.id === ally.id);
+              interactState.canInteract = true;
+              interactState.labelBn = `${p ? p.nameBn.split(' ')[0] : 'সহচর'}-কে অভিবাদন`;
+              interactState.labelEn = `Talk to ${p ? p.nameEn.split(' ')[0] : 'Ally'}`;
+              interactState.targetType = 'ally';
+              interactState.targetId = ally.id;
+              break;
+            }
+          }
+        }
+
+        // Orbit Camera Follow with Terrain Collision Clamp (prevents camera clipping underground)
+        const desiredDist = camZoom;
+        const camOffsetX = Math.sin(camYaw) * Math.cos(camPitch) * desiredDist;
+        const camOffsetZ = Math.cos(camYaw) * Math.cos(camPitch) * desiredDist;
+        const camOffsetY = Math.sin(camPitch) * desiredDist + 1.5;
+
+        const targetCamX = actorX + camOffsetX;
+        const targetCamZ = actorZ + camOffsetZ;
+        const terrainUnderCam = getKingdomTerrainHeight(targetCamX, targetCamZ);
+        const targetCamY = Math.max(terrainUnderCam + 1.4, actorY + camOffsetY);
+
+        _camTarget.set(targetCamX, targetCamY, targetCamZ);
+        _camLook.set(actorX, actorY + 1.45, actorZ);
+        camera.position.lerp(_camTarget, 1 - Math.exp(-8.5 * rawDt));
         camera.lookAt(_camLook);
-        emitHud(wallElapsed, activeRun ? speed * 3.2 : 0);
+
+        emitHud(wallElapsed, inputLen * moveSpeed * 3.0);
       }
 
-      // 2. EXPLORATION WORLD (Noor Valley + 6 Relics + 4 Elders + 5 Main Cast Companions)
+      // ------------------------------------------------------------------
+      // 2. ASTRAAVA OASIS FREE-ROAM (openworld)
+      // ------------------------------------------------------------------
       else if (activeMode === 'openworld' && openData && rig) {
-        let inX = 0;
-        let inZ = 0;
+        let inRight = 0;
+        let inForward = 0;
         if (!pausedRef.current && !victory) {
-          inX =
+          inRight =
             (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) -
             (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) +
             vIn.moveX;
-          inZ =
+          inForward =
+            (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) -
             (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) -
-            (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) +
             vIn.moveY;
         }
-        const len = Math.hypot(inX, inZ);
+        const len = Math.hypot(inRight, inForward);
         if (len > 1) {
-          inX /= len;
-          inZ /= len;
+          inRight /= len;
+          inForward /= len;
         }
+        const fwdX = -Math.sin(camYaw);
+        const fwdZ = -Math.cos(camYaw);
+        const rightX = Math.cos(camYaw);
+        const rightZ = -Math.sin(camYaw);
+        const moveDirX = rightX * inRight + fwdX * inForward;
+        const moveDirZ = rightZ * inRight + fwdZ * inForward;
+
         const postureMult = isCrouching ? 0.6 : isSprinting ? 1.38 : 1.0;
         const moveSpd = 9.2 * speedMult * postureMult;
-        actorX = THREE.MathUtils.clamp(actorX + inX * moveSpd * dt, -52, 52);
-        actorZ = THREE.MathUtils.clamp(actorZ + inZ * moveSpd * dt, -42, 48);
+        actorX = THREE.MathUtils.clamp(actorX + moveDirX * moveSpd * dt, -52, 52);
+        actorZ = THREE.MathUtils.clamp(actorZ + moveDirZ * moveSpd * dt, -42, 48);
 
         if (actorY > 0 || actorVelY > 0) {
           actorY += actorVelY * dt;
@@ -1164,11 +1491,12 @@ export const QSViewport: React.FC<QSViewportProps> = ({
             actorY = 0;
             actorVelY = 0;
             landingPulse = 1;
+            gameSynth.play('land');
           }
         }
         let yawDelta = 0;
         if (len > 0.05) {
-          const targetYaw = Math.atan2(inX, inZ);
+          const targetYaw = Math.atan2(moveDirX, moveDirZ);
           let diff = targetYaw - actorYaw;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
@@ -1256,7 +1584,6 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         }
         lastNearestNpc = nearNpcId;
 
-        // 5 Main Cast Companions in Noor Valley
         let nearAllyId = '';
         openData.allyGroups.forEach((ally, idx) => {
           ally.ring.rotation.z = -elapsed * 0.9;
@@ -1267,7 +1594,6 @@ export const QSViewport: React.FC<QSViewportProps> = ({
             const story = CHARACTER_STORIES[ally.id];
             activePrompt.bn = story.companionReplyBn;
             activePrompt.en = story.companionReplyEn;
-            // Face the player kindly when nearby
             const toPlayer = Math.atan2(
               actorX - ally.rig.root.position.x,
               actorZ - ally.rig.root.position.z
@@ -1302,7 +1628,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
             0,
             curSave.reducedMotion,
             {
-              animState: isNear ? 'wave' : 'idle',
+              animState: isNear ? 'wave' : 'idle_signature',
               expression: isNear ? 'happy' : 'friendly',
               lipSyncWeight: isNear ? characterVoice.getLipSyncWeight() : 0,
               dt,
@@ -1314,7 +1640,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         if (
           !nearNpcId &&
           !nearAllyId &&
-          collectedRelicIds.size === 6 &&
+          collectedRelicIds.size >= 6 &&
           saveRef.current.npcMet.length >= 4 &&
           !victory
         ) {
@@ -1323,16 +1649,20 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           gameSynth.play('win');
         }
 
-        const cDist = curSave.cameraMode === 'wide' ? 14 : 9.6;
-        const cHeight = curSave.cameraMode === 'wide' ? 8.5 : 5.4;
-        _camTarget.set(actorX, cHeight, actorZ + cDist);
-        _camLook.set(actorX, 1.4, actorZ - 2);
+        const cDist = curSave.cameraMode === 'wide' ? 13 : 9.6;
+        const cHeight = curSave.cameraMode === 'wide' ? 8.2 : 5.2;
+        _camTarget.set(
+          actorX + Math.sin(camYaw) * cDist,
+          cHeight,
+          actorZ + Math.cos(camYaw) * cDist
+        );
+        _camLook.set(actorX, 1.4, actorZ);
         camera.position.lerp(_camTarget, 1 - Math.exp(-6.5 * rawDt));
         camera.lookAt(_camLook);
         emitHud(wallElapsed, len * 18 * postureMult);
       }
 
-      // 3. RACING WORLD (with 3 AI Hover-Glider Rivals)
+      // 3. SKY-GLIDER CIRCUIT (racing)
       else if (activeMode === 'racing' && raceData && glider) {
         if (!victory && !pausedRef.current) {
           raceLapTime += dt;
@@ -1369,7 +1699,6 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           glider.rotation.y = -raceAngle;
           glider.rotation.z = -steer * 0.24;
 
-          // Update AI Rivals
           let aheadCount = 0;
           const playerTotalProg = (raceLap - 1) * Math.PI * 2 + (raceAngle % (Math.PI * 2));
           for (const rival of raceData.rivals) {
@@ -1387,7 +1716,6 @@ export const QSViewport: React.FC<QSViewportProps> = ({
 
           for (const pad of raceData.boostPads) {
             if (Math.hypot(pad.x - gx, pad.z - gz) < 3.4 && boostTimer <= 0.1) {
-              // Zayn's specialty + character boostBonusSec extends nitro pad boost duration
               boostTimer = 1.9 + charProf.boostBonusSec;
               sessionScore += 25;
               gameSynth.play('boost');
@@ -1429,7 +1757,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         emitHud(wallElapsed, pausedRef.current ? 0 : raceAngularSpeed * 220);
       }
 
-      // 4. PUZZLE WORLD (Aira's puzzleBonusSec gives clearer crystal reveal timing)
+      // 4. CRYSTAL SANCTUM (puzzle)
       else if (activeMode === 'puzzle' && puzzleData && rig) {
         const slotDur = 0.78 + charProf.puzzleBonusSec;
         if (puzzleShowing && !pausedRef.current) {
@@ -1475,7 +1803,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
               ? 'interact'
               : puzzleShowing
                 ? 'idle'
-                : 'interact';
+                : 'idle_signature';
         rig.root.position.set(0, 0, 7);
         rig.root.rotation.y = Math.PI;
         animateCharacterRig(rig, elapsed, 0, false, 0, curSave.reducedMotion, {
@@ -1497,7 +1825,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         emitHud(wallElapsed, 0);
       }
 
-      // 5. CREATIVE SANDBOX WORLD
+      // 5. ARCHITECT GROUNDS (creative)
       else if (activeMode === 'creative' && creativeData && rig) {
         let inX = 0;
         let inZ = 0;
@@ -1553,7 +1881,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
                       : len > 0.72
                         ? 'run'
                         : 'walk'
-                    : 'idle';
+                    : 'idle_signature';
 
         rig.root.position.set(actorX, actorY, actorZ);
         rig.root.rotation.y = actorYaw;
@@ -1592,7 +1920,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         emitHud(wallElapsed, len * 16);
       }
 
-      // 6. EDUCATIONAL DISCOVERY WORLD
+      // 6. COSMOS OBSERVATORY (education)
       else if (activeMode === 'education' && eduData) {
         let focusX = 0;
         let focusY = 1.4;
@@ -1628,7 +1956,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         emitHud(wallElapsed, 0);
       }
 
-      // 7. MULTIPLAYER HUB (Local Co-Op Staging)
+      // 7. SQUAD STAGING HUB (multiplayer)
       else if (activeMode === 'multiplayer' && mpData && rig) {
         for (const b of mpData.beacons) {
           b.rotation.y += dt * 1.4;
@@ -1640,7 +1968,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
             ? 'wave'
             : showCompanion && interactPulse > 0.25
               ? 'celebrate'
-              : 'idle';
+              : 'idle_signature';
         rig.root.position.set(showCompanion ? -1.4 : 0, 0, 2);
         rig.root.rotation.y = Math.sin(elapsed * 0.4) * 0.25;
         animateCharacterRig(rig, elapsed, 0, false, 0, curSave.reducedMotion, {
@@ -1674,7 +2002,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         emitHud(wallElapsed, 0);
       }
 
-      if (wallElapsed - lastHudEmit > 0.2) {
+      if (wallElapsed - lastHudEmit > 0.18) {
         emitHud(wallElapsed, 0);
       }
 
@@ -1682,6 +2010,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
 
       if (!firstFrameSignaled) {
         firstFrameSignaled = true;
+        callbacksRef.current.onLoadingProgress?.(100, 'আস্ত্রাভা প্রস্তুত!', 'Astrava Ready!');
         setSceneReady(true);
       }
 
@@ -1743,6 +2072,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
+      disposeKingdomResources();
       disposeObjectTree(scene);
       envTex.dispose();
       renderer.dispose();
@@ -1764,7 +2094,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
 
   useEffect(() => {
     sceneControlRef.current?.rebuildAvatar();
-    if (modeRef.current === 'openworld' || modeRef.current === 'multiplayer') {
+    if (modeRef.current === 'adventure' || modeRef.current === 'openworld' || modeRef.current === 'multiplayer') {
       sceneControlRef.current?.rebuildWorld(modeRef.current, false);
     }
   }, [
@@ -1787,15 +2117,15 @@ export const QSViewport: React.FC<QSViewportProps> = ({
 
   if (webglError) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-[#06162D] p-8 text-center text-white">
+      <div className="flex h-full w-full items-center justify-center bg-[#040E1F] p-8 text-center text-white">
         <div className="max-w-md space-y-4 rounded-2xl border border-cyan-500/30 bg-[#0A2040] p-6">
           <h3 className="text-lg font-bold">
             {save.language === 'bn' ? '৩ডি গ্রাফিক্স রিসেট প্রয়োজন' : '3D Graphics Context Interrupted'}
           </h3>
           <p className="text-sm text-cyan-100/80">
             {save.language === 'bn'
-              ? 'ডিভাইস মেমরি সাশ্রয়ের কারণে WebGL রেন্ডারিং সাময়িক বন্ধ হয়েছে। নিচের বাটনে চাপ দিয়ে পুনরায় চালু করুন।'
-              : 'WebGL 3D rendering was paused by the device GPU driver. Tap below to reinitialize cleanly.'}
+              ? 'ডিভাইস মেমরি সাশ্রয়ের কারণে WebGL রেন্ডারিং সাময়িক বন্ধ হয়েছে। নিচের বাটনে চাপ দিয়ে QS ASTRAVA পুনরায় চালু করুন।'
+              : 'WebGL 3D rendering was paused by the device GPU driver. Tap below to reinitialize QS ASTRAVA cleanly.'}
           </p>
           <button
             type="button"
@@ -1812,16 +2142,12 @@ export const QSViewport: React.FC<QSViewportProps> = ({
   return (
     <div className="relative h-full w-full select-none touch-none">
       <div ref={mountRef} className="h-full w-full" />
-      {(!sceneReady || isPausedBg) && (
-        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#06162D]/90 text-center">
+      {isPausedBg && sceneReady && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#040E1F]/90 text-center">
           <div className="rounded-2xl border border-cyan-400/30 bg-[#0A1F40] px-6 py-4 text-sm font-bold text-cyan-100 shadow-xl">
-            {isPausedBg
-              ? save.language === 'bn'
-                ? 'ব্যাকগ্রাউন্ডে বিরতি — ফিরে এলে ৩ডি সিন চালু হবে'
-                : 'Paused in background — resuming automatically'
-              : save.language === 'bn'
-                ? '৩ডি ওয়ার্ল্ড প্রস্তুত হচ্ছে...'
-                : 'Initializing 3D World...'}
+            {save.language === 'bn'
+              ? 'ব্যাকগ্রাউন্ডে বিরতি — ফিরে এলে ৩ডি সিন চালু হবে'
+              : 'Paused in background — resuming automatically'}
           </div>
         </div>
       )}
