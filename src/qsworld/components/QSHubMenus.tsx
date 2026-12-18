@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Activity,
   Award,
   Check,
   Compass,
@@ -85,6 +86,8 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
     switch (questId) {
       case 'q_noor_150':
         return Math.min(150, save.noorPoints);
+      case 'q_adventure_clear':
+        return save.adventureCompletions;
       case 'q_openworld_elders':
         return save.npcMet.length;
       case 'q_racing_lap':
@@ -134,7 +137,7 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-600/80 bg-[#0E2954] text-slate-200 transition-colors hover:border-cyan-400 hover:text-white"
+            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-slate-600/80 bg-[#0E2954] text-slate-200 transition-colors hover:border-cyan-400 hover:text-white"
             aria-label="Close panel"
           >
             <X className="h-4 w-4" />
@@ -156,8 +159,9 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                     }`}
                   >
                     <div>
-                      <div className="mb-1.5 text-xs font-bold text-cyan-300">
-                        {isBn ? w.badgeBn : w.badgeEn}
+                      <div className="mb-1.5 flex items-center justify-between text-xs font-bold text-cyan-300">
+                        <span>{isBn ? w.badgeBn : w.badgeEn}</span>
+                        <span className="text-emerald-300">{isBn ? w.statusBn : w.statusEn}</span>
                       </div>
                       <h3 className="text-base font-bold text-white">
                         {isBn ? w.titleBn : w.titleEn}
@@ -175,7 +179,7 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                         onSelectMode(w.id);
                         onClose();
                       }}
-                      className={`mt-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold transition-colors ${
+                      className={`mt-4 flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-bold transition-colors ${
                         isActive
                           ? 'bg-emerald-600 text-white hover:bg-emerald-500'
                           : 'bg-gradient-to-r from-blue-600 to-cyan-600 text-white hover:from-blue-500 hover:to-cyan-500'
@@ -288,7 +292,7 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                         key={acc.id}
                         type="button"
                         onClick={() => onSelectAccessory(acc.id)}
-                        className={`cursor-pointer rounded-xl border px-3 py-2.5 text-xs font-bold transition-colors ${
+                        className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2.5 text-xs font-bold transition-colors ${
                           active
                             ? 'border-cyan-400 bg-blue-700 text-white'
                             : 'border-slate-700 bg-[#091B38] text-slate-200 hover:border-slate-500'
@@ -336,7 +340,7 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                           type="button"
                           disabled={maxed || !canAfford}
                           onClick={() => onPurchaseUpgrade(up.id)}
-                          className={`mt-3 w-full rounded-xl py-2 text-xs font-bold tabular-nums transition-colors ${
+                          className={`mt-3 min-h-[44px] w-full rounded-xl py-2 text-xs font-bold tabular-nums transition-colors ${
                             maxed
                               ? 'cursor-default bg-emerald-900/60 text-emerald-300'
                               : canAfford
@@ -405,7 +409,7 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                           type="button"
                           disabled={!ready}
                           onClick={() => onClaimQuest(q.id, q.rewardPoints)}
-                          className={`shrink-0 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
+                          className={`min-h-[44px] shrink-0 rounded-xl px-4 py-2 text-xs font-bold transition-colors ${
                             claimed
                               ? 'cursor-default bg-emerald-900/50 text-emerald-300'
                               : ready
@@ -495,7 +499,7 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                           key={lng}
                           type="button"
                           onClick={() => onUpdateSettings({ language: lng })}
-                          className={`cursor-pointer rounded-xl py-2 text-xs font-bold ${
+                          className={`min-h-[42px] cursor-pointer rounded-xl py-2 text-xs font-bold ${
                             save.language === lng
                               ? 'bg-blue-600 text-white'
                               : 'bg-[#061329] text-slate-300 hover:bg-[#0D2347]'
@@ -519,7 +523,7 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                           key={q}
                           type="button"
                           onClick={() => onUpdateSettings({ graphics: q })}
-                          className={`cursor-pointer rounded-xl py-2 text-xs font-bold capitalize ${
+                          className={`min-h-[42px] cursor-pointer rounded-xl py-2 text-xs font-bold capitalize ${
                             save.graphics === q
                               ? 'bg-cyan-600 text-white'
                               : 'bg-[#061329] text-slate-300 hover:bg-[#0D2347]'
@@ -541,7 +545,7 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                           key={cm}
                           type="button"
                           onClick={() => onUpdateSettings({ cameraMode: cm })}
-                          className={`cursor-pointer rounded-xl py-2 text-xs font-bold capitalize ${
+                          className={`min-h-[42px] cursor-pointer rounded-xl py-2 text-xs font-bold capitalize ${
                             save.cameraMode === cm
                               ? 'bg-violet-600 text-white'
                               : 'bg-[#061329] text-slate-300 hover:bg-[#0D2347]'
@@ -555,11 +559,11 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <button
                   type="button"
                   onClick={() => onUpdateSettings({ sfxEnabled: !save.sfxEnabled })}
-                  className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-700 bg-[#091B38] px-4 py-3 text-xs font-bold"
+                  className="flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border border-slate-700 bg-[#091B38] px-4 py-3 text-xs font-bold"
                 >
                   <span className="flex items-center gap-2">
                     {save.sfxEnabled ? (
@@ -567,7 +571,7 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                     ) : (
                       <VolumeX className="h-4 w-4 text-slate-500" />
                     )}
-                    {isBn ? 'গেম সাউন্ড এফেক্ট' : 'Sound Effects (SFX)'}
+                    {isBn ? 'সাউন্ড এফেক্ট' : 'SFX Audio'}
                   </span>
                   <span className={save.sfxEnabled ? 'text-emerald-400' : 'text-slate-400'}>
                     {save.sfxEnabled ? 'ON' : 'OFF'}
@@ -577,11 +581,11 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                 <button
                   type="button"
                   onClick={() => onUpdateSettings({ musicEnabled: !save.musicEnabled })}
-                  className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-700 bg-[#091B38] px-4 py-3 text-xs font-bold"
+                  className="flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border border-slate-700 bg-[#091B38] px-4 py-3 text-xs font-bold"
                 >
                   <span className="flex items-center gap-2">
                     <Compass className="h-4 w-4 text-cyan-400" />
-                    {isBn ? 'শান্ত অ্যাম্বিয়েন্ট সুর' : 'Ambient Synth Audio'}
+                    {isBn ? 'শান্ত সুর' : 'Ambient Synth'}
                   </span>
                   <span className={save.musicEnabled ? 'text-emerald-400' : 'text-slate-400'}>
                     {save.musicEnabled ? 'ON' : 'OFF'}
@@ -591,11 +595,25 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                 <button
                   type="button"
                   onClick={() => onUpdateSettings({ reducedMotion: !save.reducedMotion })}
-                  className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-700 bg-[#091B38] px-4 py-3 text-xs font-bold"
+                  className="flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border border-slate-700 bg-[#091B38] px-4 py-3 text-xs font-bold"
                 >
                   <span>{isBn ? 'রিডিউসড মোশন' : 'Reduced Motion'}</span>
                   <span className={save.reducedMotion ? 'text-emerald-400' : 'text-slate-400'}>
                     {save.reducedMotion ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onUpdateSettings({ showFps: !save.showFps })}
+                  className="flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border border-slate-700 bg-[#091B38] px-4 py-3 text-xs font-bold"
+                >
+                  <span className="flex items-center gap-2">
+                    <Activity className="h-4 w-4 text-emerald-400" />
+                    {isBn ? 'FPS মিটার' : 'FPS Monitor'}
+                  </span>
+                  <span className={save.showFps ? 'text-emerald-400' : 'text-slate-400'}>
+                    {save.showFps ? 'ON' : 'OFF'}
                   </span>
                 </button>
               </div>
@@ -604,7 +622,7 @@ export const QSHubMenus: React.FC<QSHubMenusProps> = ({
                 <button
                   type="button"
                   onClick={onResetSave}
-                  className="flex cursor-pointer items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-950/50 px-4 py-2 text-xs font-bold text-rose-200 hover:bg-rose-900/60"
+                  className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-950/50 px-4 py-2 text-xs font-bold text-rose-200 hover:bg-rose-900/60"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   {isBn ? 'সেভ ডেটা রিসেট করুন' : 'Reset Local Progress'}

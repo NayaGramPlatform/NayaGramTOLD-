@@ -17,10 +17,14 @@ export interface CosmosNodeDef {
   nameBn: string;
   nameEn: string;
   arabic: string;
+  categoryBn: string;
+  categoryEn: string;
   reflectionTitleBn: string;
   reflectionTitleEn: string;
   ayahRefBn: string;
   ayahRefEn: string;
+  scienceMetricsBn: string;
+  scienceMetricsEn: string;
   factBn: string;
   factEn: string;
   radius: number;
@@ -29,6 +33,7 @@ export interface CosmosNodeDef {
   color: number;
   emissive: number;
   hasRing?: boolean;
+  isConstellation?: boolean;
 }
 
 export const OASIS_NPCS: OasisNpcDef[] = [
@@ -42,9 +47,9 @@ export const OASIS_NPCS: OasisNpcDef[] = [
     z: -14,
     color: 0x059669,
     dialogueBn:
-      'আসসালামু আলাইকুম মুসাফির! প্রতিটি মহৎ যাত্রা শুরু হয় ধৈর্য ও সততা দিয়ে। নূর ভ্যালির ছড়ানো জ্ঞান-রিলিকগুলো খুঁজে বের করো এবং অন্য গাইডদের সাথে দেখা করো।',
+      'আসসালামু আলাইকুম মুসাফির! প্রতিটি মহৎ যাত্রা শুরু হয় ধৈর্য ও সততা দিয়ে। নূর ভ্যালির ৬টি জ্ঞান-রিলিক খুঁজে বের করুন এবং ৪ জন প্রাজ্ঞ গাইডের সাথে দেখা করুন।',
     dialogueEn:
-      'Assalamu Alaikum traveler! Every noble quest begins with sincerity. Seek the Knowledge Relics across Noor Valley and greet our guides.',
+      'Assalamu Alaikum traveler! Every noble quest begins with sincerity. Seek all 6 Knowledge Relics across Noor Valley and greet our 4 elders.',
     reward: 35,
   },
   {
@@ -59,7 +64,7 @@ export const OASIS_NPCS: OasisNpcDef[] = [
     dialogueBn:
       'প্রকৃতির প্রতিটি সবুজ পাতা ও গাছ আমাদের আমানত। পরিচ্ছন্ন পরিবেশ ও বৃক্ষরোপণ হলো পৃথিবীর প্রতি মানুষের সুন্দর দায়িত্ব।',
     dialogueEn:
-      'Every tree and flowing stream is a trust entrusted to us. Protecting gardens and living spaces brings lasting peace.',
+      'Every tree and flowing stream is a trust entrusted to us. Caring for gardens and living spaces brings lasting peace.',
     reward: 35,
   },
   {
@@ -72,9 +77,9 @@ export const OASIS_NPCS: OasisNpcDef[] = [
     z: 8,
     color: 0x6d28d9,
     dialogueBn:
-      'উপকারী জ্ঞান অর্জন মানুষের চিন্তা ও হৃদয়কে আলোকিত করে। হিকমাহ চেম্বারে গিয়ে ক্রিস্টাল ধাঁধা সমাধান করে নিজের মনোযোগ যাচাই করো!',
+      'উপকারী জ্ঞান অর্জন মানুষের চিন্তা ও হৃদয়কে আলোকিত করে। পাজল ওয়ার্ল্ডের হিকমাহ চেম্বারে গিয়ে ক্রিস্টাল সিকোয়েন্স সমাধান করে মনোযোগ যাচাই করুন!',
     dialogueEn:
-      'Seeking beneficial knowledge illuminates mind and heart. Visit the Hikmah Chamber to test your memory and strategy!',
+      'Seeking beneficial knowledge illuminates mind and heart. Visit the Hikmah Chamber in Puzzle World to sharpen memory and strategy!',
     reward: 35,
   },
   {
@@ -87,50 +92,58 @@ export const OASIS_NPCS: OasisNpcDef[] = [
     z: -24,
     color: 0x1d4ed8,
     dialogueBn:
-      'চাঁদ ও সূর্য সুনির্দিষ্ট কক্ষপথে চলে—যার মাধ্যমে মানুষ সময়ের হিসাব ও ঋতু বুঝতে পারে। কসমস ডোমে গিয়ে মহাজাগতিক বিস্ময়গুলো পর্যবেক্ষণ করো!',
+      'চাঁদ, সূর্য ও গ্রহসমূহ সুনির্দিষ্ট কক্ষপথে চলে—যার মাধ্যমে মানুষ সময় ও ঋতু গণনা করে। এডুকেশনাল ডিসকভারিতে সৌরজগৎ পর্যবেক্ষণ করুন!',
     dialogueEn:
-      'The sun and moon follow exact mathematical orbits—guiding time and seasons. Explore them inside the Educational Discovery Dome!',
+      'The sun, moon, and planets follow exact physical orbits—guiding time and seasons. Explore them inside Educational Discovery!',
     reward: 35,
   },
 ];
 
-// Educational & reflective content strictly separated from game loot/points
+// Educational & reflective astronomy content strictly separated from game loot/points
 export const COSMOS_NODES: CosmosNodeDef[] = [
   {
     id: 'sun',
     nameBn: 'সূর্য (আশ-শামস)',
     nameEn: 'The Sun (Ash-Shams)',
     arabic: 'الشَّمْس',
+    categoryBn: 'নক্ষত্র (G-Type Main Sequence)',
+    categoryEn: 'Star (G-Type Main Sequence)',
     reflectionTitleBn: 'সূরা ইয়াসীন ৩৬:৩৮ — কুরআনিক ইঙ্গিত',
     reflectionTitleEn: 'Surah Yasin 36:38 — Quranic Reflection',
     ayahRefBn: '“আর সূর্য তার নির্দিষ্ট কক্ষপথের দিকে অবিরাম ছুটে চলেছে।”',
     ayahRefEn: '“And the sun runs on course toward its stopping point.”',
+    scienceMetricsBn: 'ব্যাস: ~১.৩৯ মিলিয়ন কিমি · পৃষ্ঠ তাপমাত্রা: ~৫,৭৭৮ K · ভর: সৌরজগতের ৯৯.৮%',
+    scienceMetricsEn: 'Diameter: ~1.39M km · Surface: ~5,778 K · Mass: 99.8% of Solar System',
     factBn:
-      'সূর্য সেকেন্ডে প্রায় ২২০ কিমি বেগে ছায়াপথ প্রদক্ষিণ করছে এবং এর তাপ ও আলো পৃথিবীতে প্রাণের ভারসাম্য বজায় রাখে।',
+      'সূর্য হাইড্রোজেনকে হিলিয়ামে রূপান্তরকারী নিউক্লিয়ার ফিউশনের মাধ্যমে আলো ও তাপ উৎপন্ন করে এবং সেকেন্ডে প্রায় ২২০ কিমি বেগে মিল্কিওয়ে ছায়াপথ প্রদক্ষিণ করছে।',
     factEn:
-      'Orbiting the Milky Way at ~220 km/s, solar energy sustains terrestrial ecosystems and shapes Earth daily light cycles.',
+      'Powered by hydrogen-to-helium nuclear fusion, the Sun orbits the Milky Way center at ~220 km/s while driving Earth light and climate.',
     radius: 2.3,
     orbitRadius: 0,
     orbitSpeed: 0,
-    color: 0x38bdf8,
-    emissive: 0x0284c7,
+    color: 0xf59e0b,
+    emissive: 0xd97706,
   },
   {
     id: 'earth',
     nameBn: 'পৃথিবী (আল-আরদ)',
     nameEn: 'Earth (Al-Ard)',
     arabic: 'الْأَرْض',
+    categoryBn: 'শিলাময় গ্রহ (৩য় কক্ষপথ)',
+    categoryEn: 'Terrestrial Planet (3rd Orbit)',
     reflectionTitleBn: 'সূরা আন-নাজিআত ৭৯:৩০ — কুরআনিক ইঙ্গিত',
     reflectionTitleEn: 'Surah An-Naziat 79:30 — Quranic Reflection',
     ayahRefBn: '“আর এরপর তিনি পৃথিবীকে বসবাসযোগ্য করে বিস্তৃত করেছেন।”',
     ayahRefEn: '“And after that He spread the Earth as a habitable expanse.”',
+    scienceMetricsBn: 'দূরত্ব: ১ AU (~১৫ কোটি কিমি) · কক্ষপথ কাল: ৩৬৫.২৫ দিন · হেলানো: ২৩.৪°',
+    scienceMetricsEn: 'Orbit: 1 AU (~149.6M km) · Year: 365.25 days · Axial Tilt: 23.4°',
     factBn:
-      'বায়ুমণ্ডলের সুরক্ষা বলয় ও ২৩.৫° অক্ষীয় হেলানো অবস্থানের কারণেই পৃথিবীতে ঋতু পরিবর্তন ও বসবাসযোগ্য আবহাওয়া বজায় থাকে।',
+      'পৃথিবীর বায়ুমণ্ডল, চৌম্বকক্ষেত্র এবং ২৩.৪° অক্ষীয় হেলানো অবস্থান সূর্যের ক্ষতিকর বিকিরণ আটকে রাখে ও সুষম ঋতু পরিবর্তন ঘটায়।',
     factEn:
-      'A protective magnetosphere and 23.5-degree axial tilt balance seasons, oceans, and breathable skies.',
+      'Earth protective magnetosphere, liquid water oceans, and 23.4-degree axial tilt create seasonal cycles and life-sustaining climates.',
     radius: 0.95,
-    orbitRadius: 6.8,
-    orbitSpeed: 0.42,
+    orbitRadius: 6.4,
+    orbitSpeed: 0.44,
     color: 0x10b981,
     emissive: 0x047857,
   },
@@ -139,65 +152,124 @@ export const COSMOS_NODES: CosmosNodeDef[] = [
     nameBn: 'চাঁদ (আল-কামার)',
     nameEn: 'The Moon (Al-Qamar)',
     arabic: 'الْقَمَر',
+    categoryBn: 'প্রাকৃতিক উপগ্রহ',
+    categoryEn: 'Natural Satellite',
     reflectionTitleBn: 'সূরা ইউনুস ১০:৫ — কুরআনিক ইঙ্গিত',
     reflectionTitleEn: 'Surah Yunus 10:5 — Quranic Reflection',
     ayahRefBn: '“তিনিই সূর্যকে প্রদীপ্ত আলোর উৎস ও চাঁদকে স্নিগ্ধ আলো বানিয়েছেন।”',
     ayahRefEn: '“He made the sun a shining light and the moon a reflected radiance.”',
+    scienceMetricsBn: 'পৃথিবী থেকে দূরত্ব: ~৩,৮৪,৪০০ কিমি · আবর্তন কাল: ২৭.৩ দিন · কলা চক্র: ২৯.৫ দিন',
+    scienceMetricsEn: 'Distance from Earth: ~384,400 km · Orbit: 27.3 days · Synodic Cycle: 29.5 days',
     factBn:
-      'চাঁদের কলা দেখে হিজরি বর্ষ ও মাস গণনা করা হয় এবং এর মহাকর্ষ সাগরের জোয়ার-ভাটা ও পৃথিবীর স্থিতিশীলতা নিয়ন্ত্রণ করে।',
+      'চাঁদ নিজে আলো তৈরি করে না; সূর্যের আলো প্রতিফলিত করে। এর কলা দেখে চান্দ্র বা হিজরি মাস গণনা করা হয় এবং এর মহাকর্ষ সাগরের জোয়ার-ভাটা নিয়ন্ত্রণ করে।',
     factEn:
-      'Lunar phases define the Hijri calendar while stabilizing ocean tides and Earth axial balance.',
+      'Shining purely by reflected sunlight, the Moon lunar phases mark Hijri months while its gravity stabilizes Earth tilt and ocean tides.',
     radius: 0.56,
-    orbitRadius: 10.6,
+    orbitRadius: 9.6,
     orbitSpeed: 0.68,
     color: 0xe2e8f0,
     emissive: 0x475569,
+  },
+  {
+    id: 'mars',
+    nameBn: 'মঙ্গল গ্রহ (আল-মিররিখ)',
+    nameEn: 'Mars (Al-Mirrikh)',
+    arabic: 'الْمِرِّيخ',
+    categoryBn: 'শিলাময় গ্রহ (৪র্থ কক্ষপথ)',
+    categoryEn: 'Terrestrial Planet (4th Orbit)',
+    reflectionTitleBn: 'সূরা ফুসসিলাত ৪১:১২ — কুরআনিক ইঙ্গিত',
+    reflectionTitleEn: 'Surah Fussilat 41:12 — Quranic Reflection',
+    ayahRefBn: '“এবং প্রতিটি আসমানে তার নিজ নিজ বিধান ওহি করেছেন।”',
+    ayahRefEn: '“And He inspired in each heaven its designated order.”',
+    scienceMetricsBn: 'গড় দূরত্ব: ১.৫২ AU · মঙ্গল দিবস: ২৪ ঘণ্টা ৩৭ মি. · কক্ষপথ: ৬৮৭ দিন',
+    scienceMetricsEn: 'Orbit: 1.52 AU · Solar Day: 24h 37m · Orbital Period: 687 Earth days',
+    factBn:
+      'আয়রন অক্সাইড ধূলিকণার কারণে মঙ্গল লালচে দেখায়। এখানে সৌরজগতের বৃহত্তম আগ্নেয়গিরি অলিম্পাস মন্স (~২১.৯ কিমি উঁচু) অবস্থিত।',
+    factEn:
+      'Iron-oxide dust gives Mars its rust hue. It hosts Olympus Mons (~21.9 km tall), the tallest known volcano in our Solar System.',
+    radius: 0.78,
+    orbitRadius: 12.8,
+    orbitSpeed: 0.34,
+    color: 0xe11d48,
+    emissive: 0x9f1239,
+  },
+  {
+    id: 'jupiter',
+    nameBn: 'বৃহস্পতি গ্রহ (আল-মুশতারি)',
+    nameEn: 'Jupiter (Al-Mushtari)',
+    arabic: 'الْمُشْتَرِي',
+    categoryBn: 'গ্যাস জায়ান্ট (৫ম কক্ষপথ)',
+    categoryEn: 'Gas Giant (5th Orbit)',
+    reflectionTitleBn: 'সূরা আল-মুলক ৬৭:৩ — কুরআনিক ইঙ্গিত',
+    reflectionTitleEn: 'Surah Al-Mulk 67:3 — Quranic Reflection',
+    ayahRefBn: '“দয়াময়ের সৃষ্টিতে তুমি কোনো অসামঞ্জস্য দেখতে পাবে না।”',
+    ayahRefEn: '“You will not see any inconsistency in the creation of the Most Merciful.”',
+    scienceMetricsBn: 'ব্যাস: ~১,৩৯,৮২০ কিমি · আবর্তন: ~৯ ঘণ্টা ৫৫ মি. · উপগ্রহ: ৯৫+ নিশ্চিত',
+    scienceMetricsEn: 'Diameter: ~139,820 km · Day: ~9h 55m · Known Moons: 95+',
+    factBn:
+      'সৌরজগতের বৃহত্তম গ্রহ বৃহস্পতি মূলত হাইড্রোজেন ও হিলিয়ামে গঠিত। এর শক্তিশালী মহাকর্ষ অভ্যন্তরীণ গ্রহগুলোকে অনেক মহাকাশ শিলা থেকে সুরক্ষা দেয়।',
+    factEn:
+      'The largest planet in our Solar System rotates in under 10 hours; its immense gravity shields inner planets by deflecting comets.',
+    radius: 1.55,
+    orbitRadius: 16.4,
+    orbitSpeed: 0.25,
+    color: 0x38bdf8,
+    emissive: 0x0369a1,
   },
   {
     id: 'saturn',
     nameBn: 'শনি গ্রহ (যুহাল)',
     nameEn: 'Saturn (Zuhal)',
     arabic: 'زُحَل',
+    categoryBn: 'বলয়যুক্ত গ্যাস জায়ান্ট (৬ষ্ঠ কক্ষপথ)',
+    categoryEn: 'Ringed Gas Giant (6th Orbit)',
     reflectionTitleBn: 'সূরা আল-আম্বিয়া ২১:৩৩ — কুরআনিক ইঙ্গিত',
     reflectionTitleEn: 'Surah Al-Anbiya 21:33 — Quranic Reflection',
     ayahRefBn: '“প্রত্যেকেই নিজ নিজ কক্ষপথে সন্তরণ করছে।”',
     ayahRefEn: '“Each floating serenely within its celestial orbit.”',
+    scienceMetricsBn: 'দূরত্ব: ৯.৫ AU · বলয় প্রস্থ: ~২,৮২,০০০ কিমি · কক্ষপথ কাল: ২৯.৫ বছর',
+    scienceMetricsEn: 'Orbit: 9.5 AU · Ring Span: ~282,000 km · Orbital Period: 29.5 years',
     factBn:
-      'বরফ ও শিলার বলয়ে ঘেরা শনি গ্রহ মহাবিশ্বের অন্যতম বিস্ময়কর সুশৃঙ্খল সৃষ্টি।',
+      'বরফ ও শিলার কোটি কোটি কণায় গঠিত শনির বলয়গুলো মহাজাগতিক কক্ষীয় ভারসাম্যের এক অনন্য উদাহরণ।',
     factEn:
-      'Encircled by crystalline ice and silicate rings, Saturn demonstrates orbital resonance across billions of particles.',
-    radius: 1.18,
-    orbitRadius: 15.2,
-    orbitSpeed: 0.24,
+      'Saturn expansive rings consist of billions of water-ice and silicate particles governed by orbital resonance.',
+    radius: 1.24,
+    orbitRadius: 20.4,
+    orbitSpeed: 0.19,
     color: 0x8b5cf6,
     emissive: 0x4c1d95,
     hasRing: true,
   },
   {
-    id: 'sirius',
-    nameBn: 'শি’রা নক্ষত্র (সিরিয়াস)',
-    nameEn: 'Sirius Star (Ash-Shira)',
-    arabic: 'الشِّعْرَىٰ',
+    id: 'sirius_constellation',
+    nameBn: 'শি’রা নক্ষত্র ও ওরিয়ন নক্ষত্রমণ্ডল',
+    nameEn: 'Sirius & Orion Constellation',
+    arabic: 'الشِّعْرَىٰ وَالْجَوْزَاء',
+    categoryBn: 'নক্ষত্র ও নক্ষত্রমণ্ডল (Astronomy)',
+    categoryEn: 'Bright Star & Constellation',
     reflectionTitleBn: 'সূরা আন-নাজম ৫৩:৪৯ — কুরআনিক ইঙ্গিত',
     reflectionTitleEn: 'Surah An-Najm 53:49 — Quranic Reflection',
     ayahRefBn: '“এবং নিশ্চয়ই তিনিই শি’রা নক্ষত্রের প্রতিপালক।”',
     ayahRefEn: '“And indeed, it is He who is the Lord of Sirius.”',
+    scienceMetricsBn: 'দূরত্ব: ৮.৬ আলোকবর্ষ · ওরিয়ন বেল্ট: আলনিতাক, আলনিলাম, মিনতাকা',
+    scienceMetricsEn: 'Sirius Distance: 8.6 Light-Years · Orion Belt Guide Stars',
     factBn:
-      'রাতের আকাশের উজ্জ্বলতম নক্ষত্র শি’রা প্রাচীন নাবিক ও মরুযাত্রীদের দিকনির্ণয়ের দিশারি ছিল।',
+      'ওরিয়ন (কালপুরুষ) নক্ষত্রমণ্ডলের ৩টি বেল্ট নক্ষত্র বরাবর দক্ষিণ-পূর্বে তাকালে আকাশের উজ্জ্বলতম নক্ষত্র শি’রা (সিরিয়াস) সহজে চেনা যায়—যা প্রাচীন নাবিক ও মরুযাত্রীদের দিকনির্দেশক ছিল।',
     factEn:
-      'The brightest star in Earth night sky, Sirius helped ancient travelers navigate oceans and deserts.',
-    radius: 0.85,
-    orbitRadius: 19.6,
-    orbitSpeed: 0.16,
+      'Following the three stars of Orion Belt points straight to Sirius—Earth brightest night star at 8.6 light-years away, used for celestial navigation.',
+    radius: 0.92,
+    orbitRadius: 24.8,
+    orbitSpeed: 0.12,
     color: 0x67e8f9,
     emissive: 0x06b6d4,
+    isConstellation: true,
   },
 ];
 
 export const ADVENTURE_CHAPTERS = [
-  { bn: 'অধ্যায় ১ · ভোরের উপত্যকা', en: 'Chapter 1 · Dawn Trail' },
+  { bn: 'অধ্যায় ১ · ভোরের যাত্রা', en: 'Chapter 1 · Dawn Trail' },
   { bn: 'অধ্যায় ২ · নূর সেতু', en: 'Chapter 2 · Light Bridge' },
   { bn: 'অধ্যায় ৩ · সবুজ মরুদ্যানে', en: 'Chapter 3 · Emerald Oasis' },
   { bn: 'অধ্যায় ৪ · নীলাভ দিগন্ত', en: 'Chapter 4 · Sapphire Horizon' },
-  { bn: 'অধ্যায় ৫ · নক্ষত্রের পথ', en: 'Chapter 5 · Starlit Ridge' },
+  { bn: 'অধ্যায় ৫ · শান্তির তোরণ', en: 'Chapter 5 · Sanctuary Gate' },
 ];

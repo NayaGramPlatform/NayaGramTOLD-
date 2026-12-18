@@ -13,7 +13,13 @@ export type OutfitThemeId = 'sapphire' | 'emerald' | 'cyan' | 'violet' | 'silver
 
 export type AccessoryId = 'none' | 'satchel' | 'compass' | 'cape_clasp';
 
-export type CreativePropKind = 'arch' | 'pavilion' | 'tree' | 'lantern' | 'fountain';
+export type CreativePropKind =
+  | 'arch'
+  | 'pavilion'
+  | 'tree'
+  | 'lantern'
+  | 'fountain'
+  | 'courtyard';
 
 export interface CreativeProp {
   id: string;
@@ -22,6 +28,15 @@ export interface CreativeProp {
   x: number;
   z: number;
   rotationY: number;
+  scale?: number;
+}
+
+export interface CreativeProject {
+  id: string;
+  name: string;
+  updatedAt: number;
+  themeBgHex?: string;
+  structures: CreativeProp[];
 }
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
@@ -65,6 +80,8 @@ export interface GameWorldDef {
   subtitleEn: string;
   badgeBn: string;
   badgeEn: string;
+  statusBn: string;
+  statusEn: string;
   unlockLevel: number;
   accentHex: string;
   controlsHintBn: string;
@@ -101,18 +118,35 @@ export interface UpgradeItem {
   baseCost: number;
 }
 
+export interface AdventureSavedRun {
+  checkpoint: number; // 0, 1, 2, 3
+  distance: number;
+  sessionScore: number;
+  orbsInRun: number;
+  hearts: number;
+  updatedAt: number;
+}
+
 export interface PlayerSaveState {
+  schemaVersion: number;
   playerName: string;
   noorPoints: number;
   totalCollectedOrbs: number;
   relicsFound: number;
+  collectedRelicIds: string[];
   puzzlesSolved: number;
   racesCompleted: number;
   bestRaceLapSec: number | null;
   bestAdventureScore: number;
+  adventureCompletions: number;
+  adventureSavedRun: AdventureSavedRun | null;
+  lastPlayedWorld: GameModeId;
+  lastPlayedAt: number;
   cosmosDiscovered: string[];
   npcMet: string[];
   creativeStructures: CreativeProp[];
+  creativeProjects: CreativeProject[];
+  activeCreativeProjectId: string;
   selectedCharacter: CharacterId;
   selectedOutfit: OutfitThemeId;
   selectedAccessory: AccessoryId;
@@ -129,6 +163,7 @@ export interface PlayerSaveState {
   musicEnabled: boolean;
   sfxEnabled: boolean;
   reducedMotion: boolean;
+  showFps: boolean;
   language: LocaleLang;
 }
 
@@ -138,17 +173,31 @@ export interface LiveSessionStats {
   hearts: number;
   maxHearts: number;
   speedKmh: number;
+  fps: number;
   lap: number;
   totalLaps: number;
   lapTimeSec: number;
+  raceRank: number;
+  raceTotalRacers: number;
   puzzleStep: number;
   puzzleTotal: number;
+  puzzleRound: number;
   creativeCount: number;
   combo: number;
+  adventureProgressPct: number;
+  adventureCheckpoint: number;
+  adventureTotalCheckpoints: number;
+  adventureOrbsCollected: number;
+  adventureOrbTarget: number;
+  openRelicsCollected: number;
+  openRelicsTotal: number;
   chapterBn: string;
   chapterEn: string;
+  objectiveBn: string | null;
+  objectiveEn: string | null;
   promptBn: string | null;
   promptEn: string | null;
+  paused: boolean;
   trapped: boolean;
   victory: boolean;
 }

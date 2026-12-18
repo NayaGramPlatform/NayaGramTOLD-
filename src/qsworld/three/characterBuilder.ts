@@ -15,6 +15,7 @@ export interface CharacterRig {
   leftEye: THREE.Mesh;
   rightEye: THREE.Mesh;
   shieldRing: THREE.Mesh;
+  landingRing: THREE.Mesh;
 }
 
 export function buildCharacterRig(
@@ -71,6 +72,20 @@ export function buildCharacterRig(
   shadowPlane.rotation.x = -Math.PI / 2;
   shadowPlane.position.y = 0.025;
   root.add(shadowPlane);
+
+  // Landing shockwave ring (invisible unless landing from a jump)
+  const landingRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.45, 0.72, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0,
+    })
+  );
+  landingRing.rotation.x = -Math.PI / 2;
+  landingRing.position.y = 0.04;
+  root.add(landingRing);
 
   // 2. Articulated Left & Right Legs (hip pivot at y = 0.72)
   const buildLeg = (side: -1 | 1) => {
@@ -267,49 +282,91 @@ export function buildCharacterRig(
     leftEye,
     rightEye,
     shieldRing,
+    landingRing,
   };
+}
+
+export interface CharacterAnimOptions {
+  landingPulse?: number; // 0..1 squash & ring wave
+  interactPulse?: number; // 0..1 celebratory arm raise / wave
 }
 
 export function animateCharacterRig(
   rig: CharacterRig,
   time: number,
-  speedFactor: number, // 0 = idle, 1 = walk/run
+  speedFactor: number, // 0 = idle, 0.5 = walk, 1+ = run
   isJumping: boolean,
   leanX: number,
-  reducedMotion: boolean
+  reducedMotion: boolean,
+  options?: CharacterAnimOptions
 ): void {
+  const landingPulse = options?.landingPulse ?? 0;
+  const interactPulse = options?.interactPulse ?? 0;
+
   if (reducedMotion) {
     rig.leftLeg.rotation.x = 0;
     rig.rightLeg.rotation.x = 0;
     rig.leftArm.rotation.x = 0;
     rig.rightArm.rotation.x = 0;
+    rig.leftArm.rotation.z = 0;
+    rig.rightArm.rotation.z = 0;
     rig.bodyPivot.position.y = 0;
+    rig.bodyPivot.scale.set(1, 1, 1);
+    rig.headGroup.rotation.y = 0;
+    (rig.landingRing.material as THREE.MeshBasicMaterial).opacity = 0;
     return;
   }
 
   const moving = speedFactor > 0.08;
-  const freq = moving ? 8.5 + speedFactor * 4.0 : 2.1;
-  const strideAmp = moving ? 0.65 * Math.min(1.2, speedFactor) : 0.04;
+  const freq = moving ? 7.5 + speedFactor * 4.4 : 2.1;
+  const strideAmp = moving ? 0.68 * Math.min(1.25, speedFactor) : 0.035;
 
   if (isJumping) {
-    rig.leftLeg.rotation.x = 0.35;
-    rig.rightLeg.rotation.x = -0.35;
-    rig.leftArm.rotation.x = -0.65;
-    rig.rightArm.rotation.x = -0.85;
+    rig.leftLeg.rotation.x = 0.42;
+    rig.rightLeg.rotation.x = -0.38;
+    rig.leftArm.rotation.x = -0.72;
+    rig.rightArm.rotation.x = -0.92;
+    rig.leftArm.rotation.z = 0.18;
+    rig.rightArm.rotation.z = -0.18;
   } else {
     const phase = time * freq;
     rig.leftLeg.rotation.x = Math.sin(phase) * strideAmp;
     rig.rightLeg.rotation.x = -Math.sin(phase) * strideAmp;
     rig.leftArm.rotation.x = -Math.sin(phase) * strideAmp * 0.85;
     rig.rightArm.rotation.x = Math.sin(phase) * strideAmp * 0.6 - (moving ? 0.25 : 0.1);
+    rig.leftArm.rotation.z = 0.04;
+    rig.rightArm.rotation.z = -0.04;
   }
 
-  // Natural idle breathing & run bounce
-  rig.bodyPivot.position.y = moving
-    ? Math.abs(Math.sin(time * freq)) * 0.07
-    : Math.sin(time * 2.2) * 0.02;
+  // Interaction / Celebration arm wave override
+  if (interactPulse > 0.01) {
+    const wave = Math.sin(time * 12) * 0.22;
+    rig.leftArm.rotation.x = THREE.MathUtils.lerp(rig.leftArm.rotation.x, -2.35 + wave, interactPulse);
+    rig.leftArm.rotation.z = THREE.MathUtils.lerp(rig.leftArm.rotation.z, 0.35, interactPulse);
+    rig.rightArm.rotation.x = THREE.MathUtils.lerp(rig.rightArm.rotation.x, -1.8, interactPulse * 0.8);
+  }
 
-  rig.bodyPivot.rotation.z = leanX * 0.18;
+  // Landing squash-and-stretch + shockwave ring
+  const squash = landingPulse * 0.14;
+  rig.bodyPivot.scale.set(1 + squash * 0.85, 1 - squash, 1 + squash * 0.85);
+  const ringMat = rig.landingRing.material as THREE.MeshBasicMaterial;
+  if (landingPulse > 0.02) {
+    const inv = 1 - landingPulse;
+    rig.landingRing.scale.setScalar(1 + inv * 1.45);
+    ringMat.opacity = landingPulse * 0.65;
+  } else {
+    ringMat.opacity = 0;
+  }
+
+  // Natural idle breathing, run forward tilt & head curiosity look
+  rig.bodyPivot.position.y = moving
+    ? Math.abs(Math.sin(time * freq)) * 0.075
+    : Math.sin(time * 2.2) * 0.022;
+  rig.bodyPivot.rotation.x = moving ? Math.min(0.14, speedFactor * 0.1) : 0;
+  rig.bodyPivot.rotation.z = leanX * 0.22;
+  rig.headGroup.rotation.y = moving ? leanX * -0.15 : Math.sin(time * 0.85) * 0.16;
+  rig.headGroup.rotation.x = isJumping ? -0.1 : Math.sin(time * 1.6) * 0.03;
+
   rig.cloak.rotation.x = 0.1 + speedFactor * 0.38 + Math.sin(time * 5.2) * 0.05;
   rig.lanternMesh.rotation.y = time * 1.8;
   rig.shieldRing.rotation.z = time * 0.9;
@@ -321,11 +378,18 @@ export function animateCharacterRig(
   rig.rightEye.scale.y = eyeScaleY;
 }
 
-export function buildHoverGlider(outfit: OutfitPalette): THREE.Group {
+export function buildHoverGlider(
+  outfit: OutfitPalette,
+  overrideHullColor?: number,
+  overrideGlowColor?: number
+): THREE.Group {
   const craft = new THREE.Group();
 
+  const hullColor = overrideHullColor ?? outfit.primary;
+  const glowColor = overrideGlowColor ?? outfit.accent;
+
   const hullMat = new THREE.MeshStandardMaterial({
-    color: outfit.primary,
+    color: hullColor,
     roughness: 0.26,
     metalness: 0.62,
   });
@@ -335,8 +399,8 @@ export function buildHoverGlider(outfit: OutfitPalette): THREE.Group {
     metalness: 0.92,
   });
   const glowMat = new THREE.MeshStandardMaterial({
-    color: outfit.accent,
-    emissive: outfit.accent,
+    color: glowColor,
+    emissive: glowColor,
     emissiveIntensity: 1.2,
     roughness: 0.2,
     metalness: 0.3,
@@ -371,7 +435,7 @@ export function buildHoverGlider(outfit: OutfitPalette): THREE.Group {
   canopy.position.set(0, 0.85, 0.25);
   craft.add(canopy);
 
-  // 4 & 5. Side aerodynamic wings
+  // 4 & 5. Side aerodynamic wings & thrusters
   for (const side of [-1, 1]) {
     const wing = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.1, 1.8), trimMat);
     wing.position.set(side * 1.1, 0.46, -0.2);

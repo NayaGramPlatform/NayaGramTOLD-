@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
+  AdventureSavedRun,
   CreativeProp,
   CreativePropKind,
   GameModeId,
@@ -19,6 +20,7 @@ import {
   CharacterRig,
 } from '../three/characterBuilder';
 import {
+  ADVENTURE_FINISH_DISTANCE,
   AdventureWorldObjects,
   buildAdventureScene,
   buildCreativeScene,
@@ -29,6 +31,7 @@ import {
   buildRacingScene,
   CreativeWorldObjects,
   EducationWorldObjects,
+  MultiplayerWorldObjects,
   OpenWorldObjects,
   PuzzleWorldObjects,
   RacingWorldObjects,
@@ -47,17 +50,28 @@ export interface VirtualInputState {
   jumpQueued: boolean;
   laneDelta: -1 | 0 | 1;
   placeQueued: boolean;
+  puzzlePickQueued: number | null;
+  puzzleReplayQueued: boolean;
 }
 
 interface QSViewportProps {
   save: PlayerSaveState;
   mode: GameModeId;
+  paused: boolean;
   restartNonce: number;
+  resumeFromSavedRunNonce: number;
   selectedCreativeKind: CreativePropKind;
   selectedCreativeColor: string;
+  selectedCreativeRotation: number;
+  selectedCreativeScale: number;
+  focusedCosmosId: string | null;
+  localCompanionEnabled: boolean;
   virtualInputRef: React.MutableRefObject<VirtualInputState>;
   onStatsChange: (stats: LiveSessionStats) => void;
   onCollectPoints: (amount: number, source: 'orb' | 'relic' | 'puzzle' | 'race' | 'npc') => void;
+  onCollectRelicId: (relicId: string) => void;
+  onAdventureCheckpoint: (run: AdventureSavedRun) => void;
+  onAdventureVictory: (finalScore: number) => void;
   onInspectCosmos: (cosmosId: string) => void;
   onMeetNpc: (npcId: string) => void;
   onRaceFinish: (lapTimeSec: number) => void;
@@ -82,12 +96,21 @@ function detectSoftwareWebGL(): boolean {
 export const QSViewport: React.FC<QSViewportProps> = ({
   save,
   mode,
+  paused,
   restartNonce,
+  resumeFromSavedRunNonce,
   selectedCreativeKind,
   selectedCreativeColor,
+  selectedCreativeRotation,
+  selectedCreativeScale,
+  focusedCosmosId,
+  localCompanionEnabled,
   virtualInputRef,
   onStatsChange,
   onCollectPoints,
+  onCollectRelicId,
+  onAdventureCheckpoint,
+  onAdventureVictory,
   onInspectCosmos,
   onMeetNpc,
   onRaceFinish,
@@ -97,17 +120,38 @@ export const QSViewport: React.FC<QSViewportProps> = ({
   const [webglError, setWebglError] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [isPausedBg, setIsPausedBg] = useState(false);
+  const [recoverAttempt, setRecoverAttempt] = useState(0);
 
   const saveRef = useRef(save);
   saveRef.current = save;
   const modeRef = useRef(mode);
   modeRef.current = mode;
-  const creativeToolRef = useRef({ kind: selectedCreativeKind, color: selectedCreativeColor });
-  creativeToolRef.current = { kind: selectedCreativeKind, color: selectedCreativeColor };
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const focusedCosmosRef = useRef(focusedCosmosId);
+  focusedCosmosRef.current = focusedCosmosId;
+  const companionRef = useRef(localCompanionEnabled);
+  companionRef.current = localCompanionEnabled;
+
+  const creativeToolRef = useRef({
+    kind: selectedCreativeKind,
+    color: selectedCreativeColor,
+    rotation: selectedCreativeRotation,
+    scale: selectedCreativeScale,
+  });
+  creativeToolRef.current = {
+    kind: selectedCreativeKind,
+    color: selectedCreativeColor,
+    rotation: selectedCreativeRotation,
+    scale: selectedCreativeScale,
+  };
 
   const callbacksRef = useRef({
     onStatsChange,
     onCollectPoints,
+    onCollectRelicId,
+    onAdventureCheckpoint,
+    onAdventureVictory,
     onInspectCosmos,
     onMeetNpc,
     onRaceFinish,
@@ -116,6 +160,9 @@ export const QSViewport: React.FC<QSViewportProps> = ({
   callbacksRef.current = {
     onStatsChange,
     onCollectPoints,
+    onCollectRelicId,
+    onAdventureCheckpoint,
+    onAdventureVictory,
     onInspectCosmos,
     onMeetNpc,
     onRaceFinish,
@@ -123,7 +170,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
   };
 
   const sceneControlRef = useRef<{
-    rebuildWorld: (m: GameModeId) => void;
+    rebuildWorld: (m: GameModeId, useSavedAdventureRun: boolean) => void;
     rebuildAvatar: () => void;
     applyGraphics: (q: GraphicsQuality) => void;
     syncCreative: (items: CreativeProp[]) => void;
@@ -145,6 +192,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       return;
     }
 
+    setWebglError(false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.1;
@@ -187,7 +235,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
 
     const keyLight = new THREE.DirectionalLight(0xfff4e0, 1.85);
     keyLight.position.set(22, 34, 18);
-    keyLight.castShadow = !isSoftwareGl;
+    keyLight.castShadow = !isSoftwareGl && saveRef.current.graphics !== 'low';
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.left = -28;
     keyLight.shadow.camera.right = 28;
@@ -214,7 +262,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     let puzzleData: PuzzleWorldObjects | null = null;
     let creativeData: CreativeWorldObjects | null = null;
     let eduData: EducationWorldObjects | null = null;
-    let mpBeacons: THREE.Mesh[] = [];
+    let mpData: MultiplayerWorldObjects | null = null;
 
     const keys: Record<string, boolean> = {};
     let laneIndex = 1;
@@ -225,7 +273,13 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     let actorVelY = 0;
     let actorYaw = 0;
     let advSpeed = 11.5;
+    let advDistance = 0;
+    let advCheckpoint = 0;
+    let advOrbsInRun = 0;
+    const ADV_ORB_TARGET = 12;
     let invulnTimer = 0;
+    let landingPulse = 0;
+    let interactPulse = 0;
     let hearts = 3;
     let maxHearts = 3;
     let sessionScore = 0;
@@ -241,19 +295,21 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     const totalLaps = 3;
     let raceLapTime = 0;
     let raceCheckpointIdx = 0;
+    let raceRank = 1;
     let boostTimer = 0;
 
     // Puzzle state
     let puzzleSequence: number[] = [];
     let puzzleInputIdx = 0;
     let puzzleRound = 1;
+    const PUZZLE_TOTAL_ROUNDS = 4;
     let puzzleRevealTimer = 0;
     let puzzleShowing = false;
 
     // Orbit state
     let eduAzimuth = 0.45;
     let eduElevation = 0.52;
-    let eduDistance = 28;
+    let eduDistance = 30;
     let isDragging = false;
     let dragStartX = 0;
     let dragStartY = 0;
@@ -262,7 +318,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     let swipeStartY = 0;
 
     const activePrompt = { bn: null as string | null, en: null as string | null };
-    const collectedRelicSet = new Set<number>();
+    const collectedRelicIds = new Set<string>(saveRef.current.collectedRelicIds);
 
     const disposeObjectTree = (obj: THREE.Object3D) => {
       obj.traverse((child) => {
@@ -312,11 +368,45 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       puzzleInputIdx = 0;
       puzzleRevealTimer = 0;
       puzzleShowing = true;
-      activePrompt.bn = `ধাপ ${round}: উজ্জ্বল স্তম্ভগুলোর ক্রম লক্ষ্য করুন (${seqLen}টি)`;
-      activePrompt.en = `Round ${round}: Watch the glowing crystal sequence (${seqLen} steps)`;
+      activePrompt.bn = `ধাপ ${round}/${PUZZLE_TOTAL_ROUNDS}: উজ্জ্বল স্তম্ভগুলোর ক্রম লক্ষ্য করুন (${seqLen}টি)`;
+      activePrompt.en = `Round ${round}/${PUZZLE_TOTAL_ROUNDS}: Watch the crystal pattern (${seqLen} steps)`;
     };
 
-    const rebuildWorld = (m: GameModeId) => {
+    const handlePuzzlePick = (picked: number) => {
+      if (modeRef.current !== 'puzzle' || !puzzleData || puzzleShowing || victory || pausedRef.current) {
+        return;
+      }
+      const expected = puzzleSequence[puzzleInputIdx];
+      if (picked === expected) {
+        gameSynth.play('puzzle');
+        const mat = puzzleData.pillars[picked].crystal.material as THREE.MeshStandardMaterial;
+        mat.emissiveIntensity = 1.6;
+        window.setTimeout(() => {
+          mat.emissiveIntensity = 0.25;
+        }, 260);
+        puzzleInputIdx++;
+        if (puzzleInputIdx >= puzzleSequence.length) {
+          sessionScore += 75;
+          interactPulse = 1;
+          callbacksRef.current.onCollectPoints(75, 'puzzle');
+          gameSynth.play('win');
+          if (puzzleRound >= PUZZLE_TOTAL_ROUNDS) {
+            victory = true;
+            activePrompt.bn = 'অসাধারণ! হিকমাহ চেম্বারের চারটি ধাপই সমাধান হয়েছে!';
+            activePrompt.en = 'Brilliant! All 4 Hikmah Chamber rounds mastered!';
+          } else {
+            startPuzzleRound(puzzleRound + 1);
+          }
+        }
+      } else {
+        gameSynth.play('trap');
+        activePrompt.bn = 'ক্রমটি মেলেনি—মনোযোগ দিয়ে আবার দেখুন!';
+        activePrompt.en = 'Wrong order—watch the crystal sequence again!';
+        startPuzzleRound(puzzleRound);
+      }
+    };
+
+    const rebuildWorld = (m: GameModeId, useSavedAdventureRun: boolean) => {
       while (worldGroup.children.length > 0) {
         const ch = worldGroup.children[0];
         worldGroup.remove(ch);
@@ -329,8 +419,9 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       puzzleData = null;
       creativeData = null;
       eduData = null;
-      mpBeacons = [];
-      collectedRelicSet.clear();
+      mpData = null;
+      collectedRelicIds.clear();
+      saveRef.current.collectedRelicIds.forEach((id) => collectedRelicIds.add(id));
 
       const charProf =
         QS_CHARACTERS.find((c) => c.id === saveRef.current.selectedCharacter) ?? QS_CHARACTERS[0];
@@ -341,6 +432,8 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       trapped = false;
       victory = false;
       invulnTimer = 0;
+      landingPulse = 0;
+      interactPulse = 0;
       actorX = 0;
       actorY = 0;
       actorZ = 0;
@@ -348,22 +441,37 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       actorYaw = 0;
       laneIndex = 1;
       advSpeed = 11.5 * charProf.speedBonus * (1 + (saveRef.current.upgrades.boots - 1) * 0.08);
+      advDistance = 0;
+      advCheckpoint = 0;
+      advOrbsInRun = 0;
       activePrompt.bn = null;
       activePrompt.en = null;
 
       const worldScene = new THREE.Scene();
       if (m === 'adventure') {
+        const savedRun = useSavedAdventureRun ? saveRef.current.adventureSavedRun : null;
+        if (savedRun) {
+          advDistance = savedRun.distance;
+          advCheckpoint = savedRun.checkpoint;
+          sessionScore = savedRun.sessionScore;
+          advOrbsInRun = savedRun.orbsInRun;
+          hearts = Math.min(maxHearts, Math.max(1, savedRun.hearts));
+          if (savedRun.checkpoint > 0) {
+            activePrompt.bn = `চেকপয়েন্ট ${savedRun.checkpoint} থেকে পুনরায় যাত্রা শুরু হয়েছে!`;
+            activePrompt.en = `Resumed from Checkpoint ${savedRun.checkpoint}!`;
+          }
+        }
         scene.background = new THREE.Color(0x061932);
         (scene.fog as THREE.FogExp2).color.setHex(0x061932);
         (scene.fog as THREE.FogExp2).density = 0.012;
-        advData = buildAdventureScene(worldScene, renderer);
+        advData = buildAdventureScene(worldScene, renderer, advDistance);
         actorZ = 0;
         actorYaw = Math.PI;
       } else if (m === 'openworld') {
         scene.background = new THREE.Color(0x08223d);
         (scene.fog as THREE.FogExp2).color.setHex(0x08223d);
         (scene.fog as THREE.FogExp2).density = 0.0085;
-        openData = buildOpenWorldScene(worldScene, renderer);
+        openData = buildOpenWorldScene(worldScene, renderer, saveRef.current.collectedRelicIds);
         actorZ = 10;
         actorYaw = Math.PI;
       } else if (m === 'racing') {
@@ -377,6 +485,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         raceLap = 1;
         raceLapTime = 0;
         raceCheckpointIdx = 0;
+        raceRank = 4;
         boostTimer = 0;
       } else if (m === 'puzzle') {
         scene.background = new THREE.Color(0x111536);
@@ -404,12 +513,12 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         eduData = buildEducationScene(worldScene, renderer);
         eduAzimuth = 0.45;
         eduElevation = 0.52;
-        eduDistance = 28;
+        eduDistance = 30;
       } else {
         scene.background = new THREE.Color(0x0b1736);
         (scene.fog as THREE.FogExp2).color.setHex(0x0b1736);
         (scene.fog as THREE.FogExp2).density = 0.01;
-        mpBeacons = buildMultiplayerPlazaScene(worldScene, renderer).beacons;
+        mpData = buildMultiplayerPlazaScene(worldScene, renderer);
         actorZ = 2;
         actorYaw = 0;
       }
@@ -425,7 +534,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     };
 
     rebuildAvatar();
-    rebuildWorld(modeRef.current);
+    rebuildWorld(modeRef.current, true);
 
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
@@ -447,7 +556,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     };
 
     const triggerLane = (delta: -1 | 1) => {
-      if (modeRef.current !== 'adventure' || trapped) return;
+      if (modeRef.current !== 'adventure' || trapped || victory || pausedRef.current) return;
       const next = Math.max(0, Math.min(2, laneIndex + delta));
       if (next !== laneIndex) {
         laneIndex = next;
@@ -456,7 +565,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     };
 
     const triggerJump = () => {
-      if (trapped || victory) return;
+      if (trapped || victory || pausedRef.current) return;
       if (
         actorY <= 0.05 &&
         (modeRef.current === 'adventure' ||
@@ -469,17 +578,19 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     };
 
     const triggerCreativePlace = () => {
-      if (modeRef.current !== 'creative' || !creativeData) return;
-      const px = Number((actorX + Math.sin(actorYaw) * 3.2).toFixed(2));
-      const pz = Number((actorZ + Math.cos(actorYaw) * 3.2).toFixed(2));
+      if (modeRef.current !== 'creative' || !creativeData || pausedRef.current) return;
+      const px = Number((actorX + Math.sin(actorYaw) * 3.4).toFixed(2));
+      const pz = Number((actorZ + Math.cos(actorYaw) * 3.4).toFixed(2));
       const newProp: CreativeProp = {
         id: `prop_${Date.now()}_${Math.floor(Math.random() * 999)}`,
         kind: creativeToolRef.current.kind,
         colorHex: creativeToolRef.current.color,
         x: px,
         z: pz,
-        rotationY: actorYaw,
+        rotationY: creativeToolRef.current.rotation,
+        scale: creativeToolRef.current.scale,
       };
+      interactPulse = 1;
       gameSynth.play('puzzle');
       callbacksRef.current.onPlaceCreativeProp(newProp);
     };
@@ -498,6 +609,11 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         if (modeRef.current === 'adventure') triggerJump();
       } else if (e.code === 'KeyE') {
         if (modeRef.current === 'creative') triggerCreativePlace();
+      } else if (modeRef.current === 'puzzle') {
+        if (e.code === 'Digit1') handlePuzzlePick(0);
+        if (e.code === 'Digit2') handlePuzzlePick(1);
+        if (e.code === 'Digit3') handlePuzzlePick(2);
+        if (e.code === 'Digit4') handlePuzzlePick(3);
       }
     };
 
@@ -508,6 +624,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     const canvas = renderer.domElement;
 
     const handleSceneClick = (clientX: number, clientY: number) => {
+      if (pausedRef.current) return;
       const rect = canvas.getBoundingClientRect();
       _rayMouse.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       _rayMouse.y = -((clientY - rect.top) / rect.height) * 2 + 1;
@@ -518,33 +635,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         const hits = _raycaster.intersectObjects(targets, false);
         if (hits.length > 0) {
           const picked = hits[0].object.userData.pillarIndex as number;
-          const expected = puzzleSequence[puzzleInputIdx];
-          if (picked === expected) {
-            gameSynth.play('puzzle');
-            const mat = puzzleData.pillars[picked].crystal.material as THREE.MeshStandardMaterial;
-            mat.emissiveIntensity = 1.6;
-            window.setTimeout(() => {
-              mat.emissiveIntensity = 0.25;
-            }, 260);
-            puzzleInputIdx++;
-            if (puzzleInputIdx >= puzzleSequence.length) {
-              sessionScore += 75;
-              callbacksRef.current.onCollectPoints(75, 'puzzle');
-              gameSynth.play('win');
-              if (puzzleRound >= 3) {
-                victory = true;
-                activePrompt.bn = 'অসাধারণ! হিকমাহ চেম্বারের তিনটি ধাপই সমাধান হয়েছে!';
-                activePrompt.en = 'Brilliant! All 3 Hikmah Chamber rounds mastered!';
-              } else {
-                startPuzzleRound(puzzleRound + 1);
-              }
-            }
-          } else {
-            gameSynth.play('trap');
-            activePrompt.bn = 'ক্রমটি মেলেনি—মনোযোগ দিয়ে আবার দেখুন!';
-            activePrompt.en = 'Wrong order—watch the sequence again!';
-            startPuzzleRound(puzzleRound);
-          }
+          handlePuzzlePick(picked);
           return;
         }
       }
@@ -558,7 +649,6 @@ export const QSViewport: React.FC<QSViewportProps> = ({
             const node = COSMOS_NODES.find((n) => n.id === cid);
             if (node) {
               gameSynth.play('ui');
-              // Respectful educational reading only — no points on Quranic reflection
               callbacksRef.current.onInspectCosmos(cid);
             }
             return;
@@ -566,7 +656,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         }
       }
 
-      if (modeRef.current === 'adventure' && !trapped) {
+      if (modeRef.current === 'adventure' && !trapped && !victory) {
         if (clientX - rect.left < rect.width * 0.44) {
           triggerLane(-1);
         } else if (clientX - rect.left > rect.width * 0.56) {
@@ -610,7 +700,12 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       const dy = e.clientY - swipeStartY;
       const elapsed = performance.now() - pointerDownTime;
 
-      if (modeRef.current === 'adventure' && elapsed < 380 && (Math.abs(dx) > 36 || dy < -36)) {
+      if (
+        modeRef.current === 'adventure' &&
+        !pausedRef.current &&
+        elapsed < 380 &&
+        (Math.abs(dx) > 36 || dy < -36)
+      ) {
         if (Math.abs(dx) > Math.abs(dy)) {
           triggerLane(dx > 0 ? 1 : -1);
         } else if (dy < -36) {
@@ -626,7 +721,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
 
     const onWheel = (e: WheelEvent) => {
       if (modeRef.current === 'education') {
-        eduDistance = THREE.MathUtils.clamp(eduDistance + e.deltaY * 0.015, 14, 46);
+        eduDistance = THREE.MathUtils.clamp(eduDistance + e.deltaY * 0.015, 12, 48);
       }
     };
 
@@ -643,10 +738,15 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       if (!container) return;
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
+      if (w < 10 || h < 10) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => onResize()) : null;
+    resizeObserver?.observe(container);
 
     let lastTickMs = performance.now();
     const startMs = lastTickMs;
@@ -656,6 +756,10 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     let lastHudEmit = 0;
     let lastNearestNpc = '';
     let firstFrameSignaled = false;
+    let fpsFrames = 0;
+    let fpsLastSample = lastTickMs;
+    let currentFps = 60;
+    let simElapsed = 0;
 
     const afterDraw = (cb: () => void) => {
       const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -684,24 +788,64 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     };
 
     const emitHud = (elapsed: number, speedKmh = 0) => {
-      const chapterIdx = Math.min(ADVENTURE_CHAPTERS.length - 1, Math.floor(sessionScore / 90));
+      const activeM = modeRef.current;
+      const chapterIdx = Math.min(
+        ADVENTURE_CHAPTERS.length - 1,
+        Math.floor((advDistance / ADVENTURE_FINISH_DISTANCE) * ADVENTURE_CHAPTERS.length)
+      );
+
+      let objectiveBn: string | null = null;
+      let objectiveEn: string | null = null;
+
+      if (activeM === 'adventure') {
+        const remainingM = Math.max(0, Math.round(ADVENTURE_FINISH_DISTANCE - advDistance));
+        objectiveBn = `চেকপয়েন্ট ${advCheckpoint}/৩ · তোরণ বাকি ${remainingM}মি`;
+        objectiveEn = `Checkpoints ${advCheckpoint}/3 · Sanctuary ${remainingM}m ahead`;
+      } else if (activeM === 'openworld') {
+        objectiveBn = `রিলিক ${collectedRelicIds.size}/6 · প্রাজ্ঞ গাইড ${saveRef.current.npcMet.length}/4`;
+        objectiveEn = `Relics ${collectedRelicIds.size}/6 · Elders ${saveRef.current.npcMet.length}/4`;
+      } else if (activeM === 'racing') {
+        objectiveBn = `অবস্থান #${raceRank}/4 · ল্যাপ ${raceLap}/${totalLaps}`;
+        objectiveEn = `Position #${raceRank}/4 · Lap ${raceLap}/${totalLaps}`;
+      } else if (activeM === 'puzzle') {
+        objectiveBn = `ধাপ ${puzzleRound}/${PUZZLE_TOTAL_ROUNDS} · স্তম্ভ ${puzzleInputIdx}/${puzzleSequence.length}`;
+        objectiveEn = `Round ${puzzleRound}/${PUZZLE_TOTAL_ROUNDS} · Pillar ${puzzleInputIdx}/${puzzleSequence.length}`;
+      }
+
       callbacksRef.current.onStatsChange({
-        mode: modeRef.current,
+        mode: activeM,
         sessionScore,
         hearts,
         maxHearts,
         speedKmh: Math.round(speedKmh),
+        fps: currentFps,
         lap: raceLap,
         totalLaps,
         lapTimeSec: raceLapTime,
+        raceRank,
+        raceTotalRacers: 4,
         puzzleStep: puzzleInputIdx,
         puzzleTotal: puzzleSequence.length,
+        puzzleRound,
         creativeCount: saveRef.current.creativeStructures.length,
         combo,
+        adventureProgressPct: Math.min(
+          100,
+          Math.round((advDistance / ADVENTURE_FINISH_DISTANCE) * 100)
+        ),
+        adventureCheckpoint: advCheckpoint,
+        adventureTotalCheckpoints: 3,
+        adventureOrbsCollected: advOrbsInRun,
+        adventureOrbTarget: ADV_ORB_TARGET,
+        openRelicsCollected: collectedRelicIds.size,
+        openRelicsTotal: 6,
         chapterBn: ADVENTURE_CHAPTERS[chapterIdx].bn,
         chapterEn: ADVENTURE_CHAPTERS[chapterIdx].en,
+        objectiveBn,
+        objectiveEn,
         promptBn: activePrompt.bn,
         promptEn: activePrompt.en,
+        paused: pausedRef.current,
         trapped,
         victory,
       });
@@ -711,9 +855,20 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     const tick = () => {
       if (disposed || backgroundPaused) return;
       const nowMs = performance.now();
-      const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastTickMs) / 1000));
+      const rawDt = Math.min(0.05, Math.max(0.001, (nowMs - lastTickMs) / 1000));
       lastTickMs = nowMs;
-      const elapsed = (nowMs - startMs) / 1000;
+
+      fpsFrames++;
+      if (nowMs - fpsLastSample >= 500) {
+        currentFps = Math.max(1, Math.round((fpsFrames * 1000) / (nowMs - fpsLastSample)));
+        fpsFrames = 0;
+        fpsLastSample = nowMs;
+      }
+
+      const dt = pausedRef.current ? 0 : rawDt;
+      simElapsed += dt;
+      const elapsed = simElapsed;
+      const wallElapsed = (nowMs - startMs) / 1000;
       const activeMode = modeRef.current;
       const curSave = saveRef.current;
       const charProf =
@@ -723,30 +878,85 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       const speedMult = charProf.speedBonus * (1 + (curSave.upgrades.boots - 1) * 0.08);
       const vIn = virtualInputRef.current;
 
-      if (vIn.laneDelta !== 0) {
-        triggerLane(vIn.laneDelta);
-        vIn.laneDelta = 0;
-      }
-      if (vIn.jumpQueued) {
-        triggerJump();
-        vIn.jumpQueued = false;
-      }
-      if (vIn.placeQueued) {
-        triggerCreativePlace();
-        vIn.placeQueued = false;
+      if (!pausedRef.current) {
+        if (vIn.laneDelta !== 0) {
+          triggerLane(vIn.laneDelta);
+          vIn.laneDelta = 0;
+        }
+        if (vIn.jumpQueued) {
+          triggerJump();
+          vIn.jumpQueued = false;
+        }
+        if (vIn.placeQueued) {
+          triggerCreativePlace();
+          vIn.placeQueued = false;
+        }
+        if (vIn.puzzlePickQueued !== null) {
+          handlePuzzlePick(vIn.puzzlePickQueued);
+          vIn.puzzlePickQueued = null;
+        }
+        if (vIn.puzzleReplayQueued) {
+          vIn.puzzleReplayQueued = false;
+          if (activeMode === 'puzzle' && !victory) {
+            startPuzzleRound(puzzleRound);
+          }
+        }
       }
 
       if (invulnTimer > 0) invulnTimer = Math.max(0, invulnTimer - dt);
+      if (landingPulse > 0) landingPulse = Math.max(0, landingPulse - dt * 3.4);
+      if (interactPulse > 0) interactPulse = Math.max(0, interactPulse - dt * 1.4);
 
-      // 1. ADVENTURE WORLD
+      // 1. ADVENTURE WORLD (First Playable Campaign World)
       if (activeMode === 'adventure' && advData && rig) {
-        const activeRun = !trapped;
-        const speed = activeRun ? advSpeed * (1 + Math.min(0.55, sessionScore / 850)) : 0;
+        const activeRun = !trapped && !victory && !pausedRef.current;
+        const speed = activeRun ? advSpeed * (1 + Math.min(0.45, advDistance / 420)) : 0;
 
+        advDistance += speed * dt;
         advData.trackTex.offset.y -= dt * speed * 0.16;
         for (const arch of advData.arches) {
           arch.position.z += dt * speed;
           if (arch.position.z > 12) arch.position.z -= 132;
+        }
+
+        // Move & check Checkpoint / Finish Gates
+        for (const gate of advData.gates) {
+          if (gate.group.visible) {
+            gate.group.position.z = -(gate.triggerDistance - advDistance);
+            gate.ring.rotation.z = Math.sin(elapsed * 2 + gate.index) * 0.08;
+            if (!gate.triggered && advDistance >= gate.triggerDistance) {
+              gate.triggered = true;
+              interactPulse = 1;
+              if (gate.kind === 'checkpoint') {
+                advCheckpoint = gate.index;
+                sessionScore += 40;
+                hearts = Math.min(maxHearts, hearts + 1);
+                gameSynth.play('puzzle');
+                activePrompt.bn = `চেকপয়েন্ট ${gate.index}/৩ অতিক্রান্ত! (+৪০ পয়েন্ট ও সেভ সম্পন্ন)`;
+                activePrompt.en = `Checkpoint ${gate.index}/3 Reached! (+40 pts & Run Saved)`;
+                callbacksRef.current.onCollectPoints(40, 'orb');
+                callbacksRef.current.onAdventureCheckpoint({
+                  checkpoint: advCheckpoint,
+                  distance: gate.triggerDistance,
+                  sessionScore,
+                  orbsInRun: advOrbsInRun,
+                  hearts,
+                  updatedAt: Date.now(),
+                });
+              } else {
+                victory = true;
+                sessionScore += 150;
+                gameSynth.play('win');
+                activePrompt.bn = 'অভিনন্দন! আপনি শান্তির তোরণে পৌঁছে অ্যাডভেঞ্চার জয় করেছেন!';
+                activePrompt.en = 'Victory! You crossed the Sanctuary Gate!';
+                callbacksRef.current.onCollectPoints(150, 'orb');
+                callbacksRef.current.onAdventureVictory(sessionScore);
+              }
+            }
+            if (gate.group.position.z > 14) {
+              gate.group.visible = false;
+            }
+          }
         }
 
         const targetX = laneXs[laneIndex];
@@ -758,6 +968,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           if (actorY <= 0) {
             actorY = 0;
             actorVelY = 0;
+            landingPulse = 1;
           }
         }
 
@@ -771,9 +982,10 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           }
           if (activeRun && orb.visible) {
             const dist = Math.hypot(orb.position.x - actorX, orb.position.z - actorZ);
-            if (dist < magnetRadius + 0.5 && actorY < 1.9) {
+            if (dist < magnetRadius + 0.5 && Math.abs(orb.position.y - (actorY + 0.9)) < 1.35) {
               orb.visible = false;
               sessionScore += 15;
+              advOrbsInRun++;
               combo++;
               gameSynth.play('collect');
               callbacksRef.current.onCollectPoints(15, 'orb');
@@ -795,7 +1007,9 @@ export const QSViewport: React.FC<QSViewportProps> = ({
               combo = 0;
               invulnTimer = 1.25;
               gameSynth.play('trap');
-              if (hearts <= 0) trapped = true;
+              if (hearts <= 0) {
+                trapped = true;
+              }
             }
           }
         }
@@ -804,27 +1018,39 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         rig.root.rotation.y = Math.PI;
         rig.shieldRing.visible = invulnTimer > 0 || hearts > 1;
         const lean = THREE.MathUtils.clamp((prevX - actorX) * 10, -1, 1);
-        animateCharacterRig(rig, elapsed, activeRun ? 1.15 : 0, actorY > 0.08, lean, curSave.reducedMotion);
+        animateCharacterRig(
+          rig,
+          elapsed,
+          activeRun ? 1.15 : 0,
+          actorY > 0.08,
+          lean,
+          curSave.reducedMotion,
+          { landingPulse, interactPulse }
+        );
 
-        const camDist = curSave.cameraMode === 'wide' ? 10.5 : 7.8;
-        const camH = curSave.cameraMode === 'wide' ? 5.6 : 4.2;
+        const camDist = curSave.cameraMode === 'wide' ? 10.5 : curSave.cameraMode === 'cinematic' ? 6.8 : 7.8;
+        const camH = curSave.cameraMode === 'wide' ? 5.6 : curSave.cameraMode === 'cinematic' ? 3.5 : 4.2;
         _camTarget.set(actorX * 0.55, camH + actorY * 0.35, camDist);
         _camLook.set(actorX * 0.35, 1.4, -10);
-        camera.position.lerp(_camTarget, 1 - Math.exp(-8 * dt));
+        camera.position.lerp(_camTarget, 1 - Math.exp(-8 * rawDt));
         camera.lookAt(_camLook);
-        emitHud(elapsed, speed * 3.2);
+        emitHud(wallElapsed, activeRun ? speed * 3.2 : 0);
       }
 
       // 2. EXPLORATION WORLD
       else if (activeMode === 'openworld' && openData && rig) {
-        let inX =
-          (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) -
-          (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) +
-          vIn.moveX;
-        let inZ =
-          (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) -
-          (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) +
-          vIn.moveY;
+        let inX = 0;
+        let inZ = 0;
+        if (!pausedRef.current && !victory) {
+          inX =
+            (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) -
+            (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) +
+            vIn.moveX;
+          inZ =
+            (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) -
+            (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) +
+            vIn.moveY;
+        }
         const len = Math.hypot(inX, inZ);
         if (len > 1) {
           inX /= len;
@@ -840,6 +1066,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           if (actorY <= 0) {
             actorY = 0;
             actorVelY = 0;
+            landingPulse = 1;
           }
         }
         if (len > 0.05) {
@@ -852,18 +1079,29 @@ export const QSViewport: React.FC<QSViewportProps> = ({
 
         rig.root.position.set(actorX, actorY, actorZ);
         rig.root.rotation.y = actorYaw;
-        animateCharacterRig(rig, elapsed, Math.min(1, len), actorY > 0.08, 0, curSave.reducedMotion);
+        animateCharacterRig(
+          rig,
+          elapsed,
+          Math.min(1, len),
+          actorY > 0.08,
+          0,
+          curSave.reducedMotion,
+          { landingPulse, interactPulse }
+        );
 
-        for (const rg of openData.relics) {
-          const idx = rg.userData.relicIdx as number;
-          if (!collectedRelicSet.has(idx)) {
-            rg.rotation.y += dt * 1.8;
-            if (Math.hypot(rg.position.x - actorX, rg.position.z - actorZ) < magnetRadius + 0.65) {
-              collectedRelicSet.add(idx);
-              rg.visible = false;
+        for (const rItem of openData.relics) {
+          if (!collectedRelicIds.has(rItem.id)) {
+            rItem.group.rotation.y += dt * 1.8;
+            if (Math.hypot(rItem.group.position.x - actorX, rItem.group.position.z - actorZ) < magnetRadius + 0.65) {
+              collectedRelicIds.add(rItem.id);
+              rItem.group.visible = false;
               sessionScore += 45;
+              interactPulse = 1;
               gameSynth.play('collect');
               callbacksRef.current.onCollectPoints(45, 'relic');
+              callbacksRef.current.onCollectRelicId(rItem.id);
+              activePrompt.bn = `জ্ঞান-রিলিক সংগৃহীত (${collectedRelicIds.size}/6)!`;
+              activePrompt.en = `Knowledge Relic Recovered (${collectedRelicIds.size}/6)!`;
             }
           }
         }
@@ -880,15 +1118,16 @@ export const QSViewport: React.FC<QSViewportProps> = ({
               activePrompt.en = `${npcInfo.nameEn} (${npcInfo.titleEn}): "${npcInfo.dialogueEn}"`;
             }
             if (lastNearestNpc !== n.id) {
+              interactPulse = 1;
               callbacksRef.current.onMeetNpc(n.id);
               gameSynth.play('puzzle');
             }
             break;
           }
         }
-        if (!nearNpcId && collectedRelicSet.size < openData.relics.length) {
-          activePrompt.bn = null;
-          activePrompt.en = null;
+        if (!nearNpcId && collectedRelicIds.size === 6 && saveRef.current.npcMet.length >= 4 && !victory) {
+          victory = true;
+          gameSynth.play('win');
         }
         lastNearestNpc = nearNpcId;
 
@@ -896,14 +1135,14 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         const cHeight = curSave.cameraMode === 'wide' ? 8.5 : 5.4;
         _camTarget.set(actorX, cHeight, actorZ + cDist);
         _camLook.set(actorX, 1.4, actorZ - 2);
-        camera.position.lerp(_camTarget, 1 - Math.exp(-6.5 * dt));
+        camera.position.lerp(_camTarget, 1 - Math.exp(-6.5 * rawDt));
         camera.lookAt(_camLook);
-        emitHud(elapsed, len * 18);
+        emitHud(wallElapsed, len * 18);
       }
 
-      // 3. RACING WORLD
+      // 3. RACING WORLD (with 3 AI Hover-Glider Rivals)
       else if (activeMode === 'racing' && raceData && glider) {
-        if (!victory) {
+        if (!victory && !pausedRef.current) {
           raceLapTime += dt;
           const accel =
             (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) -
@@ -915,13 +1154,13 @@ export const QSViewport: React.FC<QSViewportProps> = ({
             vIn.moveX;
 
           if (boostTimer > 0) boostTimer = Math.max(0, boostTimer - dt);
-          const maxAngSpeed = 0.76 * speedMult * (boostTimer > 0 ? 1.48 : 1.0);
+          const maxAngSpeed = 0.78 * speedMult * (boostTimer > 0 ? 1.52 : 1.0);
           if (accel > 0) {
             raceAngularSpeed = THREE.MathUtils.damp(raceAngularSpeed, maxAngSpeed, 2.5, dt);
           } else if (accel < 0) {
-            raceAngularSpeed = THREE.MathUtils.damp(raceAngularSpeed, 0.12, 4.5, dt);
+            raceAngularSpeed = THREE.MathUtils.damp(raceAngularSpeed, 0.14, 4.5, dt);
           } else {
-            raceAngularSpeed = THREE.MathUtils.damp(raceAngularSpeed, 0.35 * speedMult, 1.6, dt);
+            raceAngularSpeed = THREE.MathUtils.damp(raceAngularSpeed, 0.36 * speedMult, 1.6, dt);
           }
 
           raceAngle += raceAngularSpeed * dt;
@@ -938,9 +1177,25 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           glider.rotation.y = -raceAngle;
           glider.rotation.z = -steer * 0.24;
 
+          // Update AI Rivals
+          let aheadCount = 0;
+          const playerTotalProg = (raceLap - 1) * Math.PI * 2 + (raceAngle % (Math.PI * 2));
+          for (const rival of raceData.rivals) {
+            rival.angle += rival.baseAngularSpeed * dt;
+            const rr = raceData.trackRadius + rival.radiusOffset;
+            rival.mesh.position.set(
+              Math.cos(rival.angle) * rr,
+              0.28 + Math.sin(elapsed * 5 + rival.angle) * 0.05,
+              Math.sin(rival.angle) * rr
+            );
+            rival.mesh.rotation.y = -rival.angle;
+            if (rival.angle > playerTotalProg) aheadCount++;
+          }
+          raceRank = 1 + aheadCount;
+
           for (const pad of raceData.boostPads) {
             if (Math.hypot(pad.x - gx, pad.z - gz) < 3.4 && boostTimer <= 0.1) {
-              boostTimer = 1.8;
+              boostTimer = 1.9;
               sessionScore += 25;
               gameSynth.play('boost');
               callbacksRef.current.onCollectPoints(25, 'orb');
@@ -954,9 +1209,10 @@ export const QSViewport: React.FC<QSViewportProps> = ({
             if (nextCp === 0) {
               if (raceLap >= totalLaps) {
                 victory = true;
-                sessionScore += 180;
+                const rankBonus = raceRank === 1 ? 220 : raceRank === 2 ? 190 : 160;
+                sessionScore += rankBonus;
                 gameSynth.play('win');
-                callbacksRef.current.onCollectPoints(180, 'race');
+                callbacksRef.current.onCollectPoints(rankBonus, 'race');
                 callbacksRef.current.onRaceFinish(raceLapTime);
               } else {
                 raceLap++;
@@ -974,15 +1230,15 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           _camTarget.set(Math.cos(backAngle) * camR, 4.1, Math.sin(backAngle) * camR);
           const lookAngle = raceAngle + 0.12;
           _camLook.set(Math.cos(lookAngle) * r, 1.1, Math.sin(lookAngle) * r);
-          camera.position.lerp(_camTarget, 1 - Math.exp(-9 * dt));
+          camera.position.lerp(_camTarget, 1 - Math.exp(-9 * rawDt));
           camera.lookAt(_camLook);
         }
-        emitHud(elapsed, raceAngularSpeed * 220);
+        emitHud(wallElapsed, pausedRef.current ? 0 : raceAngularSpeed * 220);
       }
 
       // 4. PUZZLE WORLD
       else if (activeMode === 'puzzle' && puzzleData && rig) {
-        if (puzzleShowing) {
+        if (puzzleShowing && !pausedRef.current) {
           puzzleRevealTimer += dt;
           const slot = Math.floor(puzzleRevealTimer / 0.78);
           for (const p of puzzleData.pillars) {
@@ -1005,7 +1261,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
             puzzleShowing = false;
             for (const p of puzzleData.pillars) p.crystal.scale.setScalar(1);
             activePrompt.bn = `এবার একই ক্রমে ${puzzleSequence.length}টি স্তম্ভে ক্লিক করুন!`;
-            activePrompt.en = `Now click the ${puzzleSequence.length} pillars in exact order!`;
+            activePrompt.en = `Now click or tap 1–4 for the ${puzzleSequence.length} pillars in order!`;
           }
         } else {
           for (const p of puzzleData.pillars) {
@@ -1019,7 +1275,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
 
         rig.root.position.set(0, 0, 7);
         rig.root.rotation.y = Math.PI;
-        animateCharacterRig(rig, elapsed, 0, false, 0, curSave.reducedMotion);
+        animateCharacterRig(rig, elapsed, 0, false, 0, curSave.reducedMotion, { interactPulse });
 
         _camTarget.set(
           Math.sin(eduAzimuth) * 14.5,
@@ -1027,21 +1283,25 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           Math.cos(eduAzimuth) * 14.5
         );
         _camLook.set(0, 1.8, -1.5);
-        camera.position.lerp(_camTarget, 1 - Math.exp(-6 * dt));
+        camera.position.lerp(_camTarget, 1 - Math.exp(-6 * rawDt));
         camera.lookAt(_camLook);
-        emitHud(elapsed, 0);
+        emitHud(wallElapsed, 0);
       }
 
       // 5. CREATIVE SANDBOX WORLD
       else if (activeMode === 'creative' && creativeData && rig) {
-        let inX =
-          (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) -
-          (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) +
-          vIn.moveX;
-        let inZ =
-          (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) -
-          (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) +
-          vIn.moveY;
+        let inX = 0;
+        let inZ = 0;
+        if (!pausedRef.current) {
+          inX =
+            (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) -
+            (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) +
+            vIn.moveX;
+          inZ =
+            (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) -
+            (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) +
+            vIn.moveY;
+        }
         const len = Math.hypot(inX, inZ);
         if (len > 1) {
           inX /= len;
@@ -1057,6 +1317,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
           if (actorY <= 0) {
             actorY = 0;
             actorVelY = 0;
+            landingPulse = 1;
           }
         }
         if (len > 0.05) {
@@ -1069,27 +1330,39 @@ export const QSViewport: React.FC<QSViewportProps> = ({
 
         rig.root.position.set(actorX, actorY, actorZ);
         rig.root.rotation.y = actorYaw;
-        animateCharacterRig(rig, elapsed, Math.min(1, len), actorY > 0.08, 0, curSave.reducedMotion);
-
-        // Placement preview ring 3.2 units ahead of character
-        creativeData.cursorRing.position.set(
-          actorX + Math.sin(actorYaw) * 3.2,
-          0.05,
-          actorZ + Math.cos(actorYaw) * 3.2
+        animateCharacterRig(
+          rig,
+          elapsed,
+          Math.min(1, len),
+          actorY > 0.08,
+          0,
+          curSave.reducedMotion,
+          { landingPulse, interactPulse }
         );
+
+        creativeData.cursorGroup.position.set(
+          actorX + Math.sin(actorYaw) * 3.4,
+          0.05,
+          actorZ + Math.cos(actorYaw) * 3.4
+        );
+        creativeData.cursorGroup.rotation.y = creativeToolRef.current.rotation;
+        creativeData.cursorGroup.scale.setScalar(creativeToolRef.current.scale);
         creativeData.cursorRing.rotation.z = elapsed * 1.1;
 
         const cDist = curSave.cameraMode === 'wide' ? 15 : 10.5;
         const cHeight = curSave.cameraMode === 'wide' ? 9.5 : 6.0;
         _camTarget.set(actorX, cHeight, actorZ + cDist);
         _camLook.set(actorX, 1.2, actorZ - 1.5);
-        camera.position.lerp(_camTarget, 1 - Math.exp(-6.5 * dt));
+        camera.position.lerp(_camTarget, 1 - Math.exp(-6.5 * rawDt));
         camera.lookAt(_camLook);
-        emitHud(elapsed, len * 16);
+        emitHud(wallElapsed, len * 16);
       }
 
       // 6. EDUCATIONAL DISCOVERY WORLD
       else if (activeMode === 'education' && eduData) {
+        let focusX = 0;
+        let focusY = 1.4;
+        let focusZ = 0;
         for (const body of eduData.bodies) {
           if (body.orbitRadius > 0) {
             const ang = elapsed * body.orbitSpeed;
@@ -1100,43 +1373,62 @@ export const QSViewport: React.FC<QSViewportProps> = ({
             );
           }
           body.mesh.rotation.y += dt * 0.45;
+          if (focusedCosmosRef.current === body.id) {
+            focusX = body.mesh.position.x;
+            focusY = body.mesh.position.y;
+            focusZ = body.mesh.position.z;
+          }
         }
-        if (!isDragging && !curSave.reducedMotion) {
+        if (!isDragging && !curSave.reducedMotion && !pausedRef.current) {
           eduAzimuth += dt * 0.08;
         }
+        const effectiveDist = focusedCosmosRef.current ? Math.min(14, eduDistance * 0.45) : eduDistance;
         _camTarget.set(
-          Math.cos(eduElevation) * Math.sin(eduAzimuth) * eduDistance,
-          Math.sin(eduElevation) * eduDistance + 2,
-          Math.cos(eduElevation) * Math.cos(eduAzimuth) * eduDistance
+          focusX + Math.cos(eduElevation) * Math.sin(eduAzimuth) * effectiveDist,
+          focusY + Math.sin(eduElevation) * effectiveDist + 1.5,
+          focusZ + Math.cos(eduElevation) * Math.cos(eduAzimuth) * effectiveDist
         );
-        _camLook.set(0, 1.4, 0);
-        camera.position.lerp(_camTarget, 1 - Math.exp(-5.5 * dt));
+        _camLook.set(focusX, focusY, focusZ);
+        camera.position.lerp(_camTarget, 1 - Math.exp(-5.5 * rawDt));
         camera.lookAt(_camLook);
-        emitHud(elapsed, 0);
+        emitHud(wallElapsed, 0);
       }
 
-      // 7. MULTIPLAYER HUB
-      else if (activeMode === 'multiplayer' && rig) {
-        for (const b of mpBeacons) {
+      // 7. MULTIPLAYER HUB (Local Co-Op Staging)
+      else if (activeMode === 'multiplayer' && mpData && rig) {
+        for (const b of mpData.beacons) {
           b.rotation.y += dt * 1.4;
           b.position.y = 2.2 + Math.sin(elapsed * 2 + b.position.x) * 0.16;
         }
-        rig.root.position.set(0, 0, 2);
+        const showCompanion = companionRef.current;
+        rig.root.position.set(showCompanion ? -1.4 : 0, 0, 2);
         rig.root.rotation.y = Math.sin(elapsed * 0.4) * 0.25;
-        animateCharacterRig(rig, elapsed, 0, false, 0, curSave.reducedMotion);
+        animateCharacterRig(rig, elapsed, 0, false, 0, curSave.reducedMotion, {
+          interactPulse: showCompanion ? 0.55 : 0,
+        });
+
+        mpData.companionRig.root.visible = showCompanion;
+        if (showCompanion) {
+          mpData.companionRig.root.position.set(1.6, 0, 2);
+          mpData.companionRig.root.rotation.y = -0.35 + Math.cos(elapsed * 0.5) * 0.15;
+          animateCharacterRig(mpData.companionRig, elapsed + 1.2, 0, false, 0, curSave.reducedMotion, {
+            interactPulse: 0.45,
+          });
+        }
+
         _camTarget.set(
           Math.sin(eduAzimuth) * 12,
           4.8 + eduElevation * 3,
           Math.cos(eduAzimuth) * 12
         );
         _camLook.set(0, 1.4, 0);
-        camera.position.lerp(_camTarget, 1 - Math.exp(-6 * dt));
+        camera.position.lerp(_camTarget, 1 - Math.exp(-6 * rawDt));
         camera.lookAt(_camLook);
-        emitHud(elapsed, 0);
+        emitHud(wallElapsed, 0);
       }
 
-      if (elapsed - lastHudEmit > 0.22) {
-        emitHud(elapsed, 0);
+      if (wallElapsed - lastHudEmit > 0.2) {
+        emitHud(wallElapsed, 0);
       }
 
       renderer.render(scene, camera);
@@ -1177,6 +1469,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
     document.addEventListener('visibilitychange', onVisibilityChange);
     canvas.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
@@ -1191,9 +1484,11 @@ export const QSViewport: React.FC<QSViewportProps> = ({
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      resizeObserver?.disconnect();
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       canvas.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
@@ -1208,11 +1503,17 @@ export const QSViewport: React.FC<QSViewportProps> = ({
         container.removeChild(canvas);
       }
     };
-  }, []);
+  }, [recoverAttempt]);
 
   useEffect(() => {
-    sceneControlRef.current?.rebuildWorld(mode);
+    sceneControlRef.current?.rebuildWorld(mode, false);
   }, [mode, restartNonce]);
+
+  useEffect(() => {
+    if (resumeFromSavedRunNonce > 0) {
+      sceneControlRef.current?.rebuildWorld('adventure', true);
+    }
+  }, [resumeFromSavedRunNonce]);
 
   useEffect(() => {
     sceneControlRef.current?.rebuildAvatar();
@@ -1231,12 +1532,22 @@ export const QSViewport: React.FC<QSViewportProps> = ({
   if (webglError) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-[#06162D] p-8 text-center text-white">
-        <div className="max-w-md space-y-3 rounded-2xl border border-cyan-500/30 bg-[#0A2040] p-6">
-          <h3 className="text-lg font-bold">3D Graphics Context Unavailable</h3>
+        <div className="max-w-md space-y-4 rounded-2xl border border-cyan-500/30 bg-[#0A2040] p-6">
+          <h3 className="text-lg font-bold">
+            {save.language === 'bn' ? '৩ডি গ্রাফিক্স রিসেট প্রয়োজন' : '3D Graphics Context Interrupted'}
+          </h3>
           <p className="text-sm text-cyan-100/80">
-            WebGL 3D rendering could not initialize or was suspended on this device. You can still
-            browse Qalbe Salim companion features or reload to retry hardware acceleration.
+            {save.language === 'bn'
+              ? 'ডিভাইস মেমরি সাশ্রয়ের কারণে WebGL রেন্ডারিং সাময়িক বন্ধ হয়েছে। নিচের বাটনে চাপ দিয়ে পুনরায় চালু করুন।'
+              : 'WebGL 3D rendering was paused by the device GPU driver. Tap below to reinitialize cleanly.'}
           </p>
+          <button
+            type="button"
+            onClick={() => setRecoverAttempt((n) => n + 1)}
+            className="cursor-pointer rounded-xl bg-cyan-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-cyan-500"
+          >
+            {save.language === 'bn' ? '৩ডি সিন পুনরায় চালু করুন' : 'Retry 3D Renderer'}
+          </button>
         </div>
       </div>
     );
@@ -1251,7 +1562,7 @@ export const QSViewport: React.FC<QSViewportProps> = ({
             {isPausedBg
               ? save.language === 'bn'
                 ? 'ব্যাকগ্রাউন্ডে বিরতি — ফিরে এলে ৩ডি সিন চালু হবে'
-                : 'Paused in background'
+                : 'Paused in background — resuming automatically'
               : save.language === 'bn'
                 ? '৩ডি ওয়ার্ল্ড প্রস্তুত হচ্ছে...'
                 : 'Initializing 3D World...'}

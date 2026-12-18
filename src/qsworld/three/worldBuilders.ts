@@ -1,22 +1,45 @@
 import * as THREE from 'three';
 import { COSMOS_NODES, OASIS_NPCS } from '../data/worldContent';
+import { CreativeProp, CreativePropKind } from '../types';
+import { QS_CHARACTERS, QS_OUTFITS } from '../storage/gameSave';
+import { buildCharacterRig, buildHoverGlider, CharacterRig } from './characterBuilder';
 import { createGeometricTileTexture, createTrackTexture } from './materials';
+
+export interface AdventureGateObject {
+  group: THREE.Group;
+  ring: THREE.Mesh;
+  core: THREE.Mesh;
+  kind: 'checkpoint' | 'finish';
+  triggerDistance: number;
+  index: number;
+  triggered: boolean;
+}
 
 export interface AdventureWorldObjects {
   orbs: THREE.Mesh[];
   traps: THREE.Group[];
   arches: THREE.Group[];
+  gates: AdventureGateObject[];
   trackTex: THREE.CanvasTexture;
 }
 
 export interface OpenWorldObjects {
-  relics: THREE.Group[];
-  npcGroups: { id: string; group: THREE.Group; ring: THREE.Mesh }[];
+  relics: { id: string; group: THREE.Group }[];
+  npcGroups: { id: string; nameBn: string; nameEn: string; group: THREE.Group; ring: THREE.Mesh }[];
+}
+
+export interface RacingRival {
+  mesh: THREE.Group;
+  angle: number;
+  radiusOffset: number;
+  baseAngularSpeed: number;
+  lap: number;
 }
 
 export interface RacingWorldObjects {
   boostPads: { x: number; z: number; mesh: THREE.Mesh }[];
   checkpoints: { x: number; z: number; angle: number; ring: THREE.Mesh }[];
+  rivals: RacingRival[];
   trackRadius: number;
   trackHalfWidth: number;
 }
@@ -26,10 +49,10 @@ export interface PuzzleWorldObjects {
   portalCore: THREE.Mesh;
 }
 
-import { CreativeProp, CreativePropKind } from '../types';
-
 export interface CreativeWorldObjects {
+  cursorGroup: THREE.Group;
   cursorRing: THREE.Mesh;
+  cursorArrow: THREE.Mesh;
   placedRoot: THREE.Group;
 }
 
@@ -37,8 +60,12 @@ export interface EducationWorldObjects {
   bodies: { id: string; mesh: THREE.Group; orbitRadius: number; orbitSpeed: number }[];
 }
 
+export interface MultiplayerWorldObjects {
+  beacons: THREE.Mesh[];
+  companionRig: CharacterRig;
+}
+
 function addHorizonPerimeter(scene: THREE.Scene, outerColor = 0x0a2540): void {
-  // Distant layered mountains around the horizon so outdoor scenes never look boxed inside walls
   const mountainMat = new THREE.MeshStandardMaterial({
     color: outerColor,
     roughness: 0.92,
@@ -100,20 +127,17 @@ function buildCompositeMosqueSanctuary(): THREE.Group {
   });
   const silverMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.18, metalness: 0.9 });
 
-  // 1. Plinth base
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.6, 9.5), wallMat);
   plinth.position.y = 0.3;
   plinth.receiveShadow = true;
   mosque.add(plinth);
 
-  // 2. Prayer hall main body
   const hall = new THREE.Mesh(new THREE.BoxGeometry(9.2, 4.0, 7.2), wallMat);
   hall.position.y = 2.6;
   hall.castShadow = true;
   hall.receiveShadow = true;
   mosque.add(hall);
 
-  // 3. Arched glowing front portal
   const portalFrame = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.1, 0.6), sapphireMat);
   portalFrame.position.set(0, 2.15, 3.62);
   const portalGlow = new THREE.Mesh(
@@ -123,7 +147,6 @@ function buildCompositeMosqueSanctuary(): THREE.Group {
   portalGlow.position.set(0, 1.9, 3.94);
   mosque.add(portalFrame, portalGlow);
 
-  // 4. Drum & Sapphire Dome + Crescent Finial
   const drum = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.5, 0.9, 24), cyanMat);
   drum.position.y = 5.05;
   const dome = new THREE.Mesh(
@@ -136,7 +159,6 @@ function buildCompositeMosqueSanctuary(): THREE.Group {
   finial.position.y = 8.15;
   mosque.add(drum, dome, finial);
 
-  // 5 & 6. Twin Side Minarets
   for (const side of [-1, 1]) {
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.54, 7.8, 14), wallMat);
     shaft.position.set(side * 5.0, 4.2, 3.4);
@@ -151,9 +173,13 @@ function buildCompositeMosqueSanctuary(): THREE.Group {
   return mosque;
 }
 
+export const ADVENTURE_CHECKPOINT_DISTANCES = [75, 155, 230] as const;
+export const ADVENTURE_FINISH_DISTANCE = 290;
+
 export function buildAdventureScene(
   scene: THREE.Scene,
-  renderer: THREE.WebGLRenderer
+  renderer: THREE.WebGLRenderer,
+  initialDistance = 0
 ): AdventureWorldObjects {
   const groundTex = createGeometricTileTexture(renderer, '#071C36', '#06B6D4', '#10B981', 28, 28);
   const valley = new THREE.Mesh(
@@ -200,7 +226,7 @@ export function buildAdventureScene(
     arches.push(arch);
   }
 
-  // Hasanat Light Orbs pool
+  // Light Orbs pool
   const orbs: THREE.Mesh[] = [];
   const orbGeo = new THREE.OctahedronGeometry(0.46, 0);
   const orbMat = new THREE.MeshStandardMaterial({
@@ -213,13 +239,15 @@ export function buildAdventureScene(
   const lanes = [-2.8, 0, 2.8];
   for (let i = 0; i < 14; i++) {
     const orb = new THREE.Mesh(orbGeo, orbMat);
-    orb.position.set(lanes[i % 3], 0.9, -16 - i * 7.5);
+    // Mix ground orbs and elevated jump-arc orbs
+    const elevated = i % 5 === 2 ? 1.85 : 0.9;
+    orb.position.set(lanes[i % 3], elevated, -16 - i * 7.5);
     orb.castShadow = true;
     scene.add(orb);
     orbs.push(orb);
   }
 
-  // Trap obstacles pool (multi-part dark obsidian barrier + warning halo)
+  // Trap obstacles pool
   const traps: THREE.Group[] = [];
   const trapBodyMat = new THREE.MeshStandardMaterial({ color: 0x31102f, roughness: 0.35, metalness: 0.65 });
   const trapEdgeMat = new THREE.MeshStandardMaterial({
@@ -242,12 +270,82 @@ export function buildAdventureScene(
     traps.push(trap);
   }
 
-  return { orbs, traps, arches, trackTex };
+  // 3 Campaign Checkpoint Gates + 1 Grand Sanctuary Finish Gate positioned relative to initialDistance
+  const gates: AdventureGateObject[] = [];
+  const makeGate = (
+    kind: 'checkpoint' | 'finish',
+    triggerDistance: number,
+    index: number
+  ): AdventureGateObject => {
+    const group = new THREE.Group();
+    const isFinish = kind === 'finish';
+    const colHex = isFinish ? 0x10b981 : 0x38bdf8;
+    const frameMat = new THREE.MeshStandardMaterial({
+      color: isFinish ? 0xf8fafc : 0x0f2e6e,
+      roughness: 0.25,
+      metalness: 0.75,
+    });
+    const glowMat = new THREE.MeshStandardMaterial({
+      color: colHex,
+      emissive: colHex,
+      emissiveIntensity: 1.1,
+    });
+
+    for (const s of [-1, 1]) {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, isFinish ? 5.6 : 4.2, 12), frameMat);
+      col.position.set(s * 4.5, isFinish ? 2.8 : 2.1, 0);
+      group.add(col);
+    }
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(4.5, isFinish ? 0.3 : 0.22, 10, 32, Math.PI),
+      glowMat
+    );
+    ring.position.set(0, isFinish ? 5.4 : 4.0, 0);
+    group.add(ring);
+
+    const core = new THREE.Mesh(
+      new THREE.PlaneGeometry(8.6, isFinish ? 5.2 : 3.8),
+      new THREE.MeshBasicMaterial({
+        color: colHex,
+        transparent: true,
+        opacity: isFinish ? 0.26 : 0.16,
+        side: THREE.DoubleSide,
+      })
+    );
+    core.position.set(0, isFinish ? 2.6 : 1.9, 0);
+    group.add(core);
+
+    const zPos = -(triggerDistance - initialDistance);
+    group.position.set(0, 0, zPos);
+    const alreadyPassed = initialDistance >= triggerDistance;
+    if (alreadyPassed) {
+      group.visible = false;
+    }
+    scene.add(group);
+    return {
+      group,
+      ring,
+      core,
+      kind,
+      triggerDistance,
+      index,
+      triggered: alreadyPassed,
+    };
+  };
+
+  ADVENTURE_CHECKPOINT_DISTANCES.forEach((dist, i) => {
+    gates.push(makeGate('checkpoint', dist, i + 1));
+  });
+  gates.push(makeGate('finish', ADVENTURE_FINISH_DISTANCE, 4));
+
+  return { orbs, traps, arches, gates, trackTex };
 }
 
 export function buildOpenWorldScene(
   scene: THREE.Scene,
-  renderer: THREE.WebGLRenderer
+  renderer: THREE.WebGLRenderer,
+  alreadyCollectedIds: string[] = []
 ): OpenWorldObjects {
   const groundTex = createGeometricTileTexture(renderer, '#0A2838', '#10B981', '#38BDF8', 24, 24);
   const terrain = new THREE.Mesh(
@@ -259,7 +357,6 @@ export function buildOpenWorldScene(
   terrain.receiveShadow = true;
   scene.add(terrain);
 
-  // Surrounding tranquil water ring
   const water = new THREE.Mesh(
     new THREE.RingGeometry(82, 160, 64),
     new THREE.MeshStandardMaterial({
@@ -276,7 +373,6 @@ export function buildOpenWorldScene(
 
   addHorizonPerimeter(scene, 0x0c3454);
 
-  // Courtyard plaza in front of Mosque
   const plaza = new THREE.Mesh(
     new THREE.CylinderGeometry(13.5, 13.8, 0.12, 32),
     new THREE.MeshStandardMaterial({ color: 0x13385c, roughness: 0.48, metalness: 0.18 })
@@ -285,12 +381,10 @@ export function buildOpenWorldScene(
   plaza.receiveShadow = true;
   scene.add(plaza);
 
-  // Composite Mosque Sanctuary
   const mosque = buildCompositeMosqueSanctuary();
   mosque.position.set(0, 0, -24);
   scene.add(mosque);
 
-  // Trees dotted naturally around Noor Valley
   const treeCoords = [
     [-16, -16],
     [16, -16],
@@ -314,8 +408,7 @@ export function buildOpenWorldScene(
     scene.add(t);
   });
 
-  // 4 Interactive Oasis NPC Elders
-  const npcGroups: { id: string; group: THREE.Group; ring: THREE.Mesh }[] = [];
+  const npcGroups: OpenWorldObjects['npcGroups'] = [];
   for (const npc of OASIS_NPCS) {
     const g = new THREE.Group();
     const robeMat = new THREE.MeshStandardMaterial({ color: npc.color, roughness: 0.48, metalness: 0.15 });
@@ -351,11 +444,10 @@ export function buildOpenWorldScene(
     g.add(body, head, turban, marker, ring);
     g.position.set(npc.x, 0, npc.z);
     scene.add(g);
-    npcGroups.push({ id: npc.id, group: g, ring });
+    npcGroups.push({ id: npc.id, nameBn: npc.nameBn, nameEn: npc.nameEn, group: g, ring });
   }
 
-  // 6 Hidden Glowing Knowledge Relics
-  const relics: THREE.Group[] = [];
+  const relics: OpenWorldObjects['relics'] = [];
   const relicSpots = [
     [-12, -2],
     [13, -3],
@@ -372,6 +464,7 @@ export function buildOpenWorldScene(
     metalness: 0.65,
   });
   relicSpots.forEach(([x, z], idx) => {
+    const relicId = `relic_${idx}`;
     const rg = new THREE.Group();
     const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), relicMat);
     core.position.y = 1.15;
@@ -382,9 +475,9 @@ export function buildOpenWorldScene(
     halo.position.y = 1.15;
     rg.add(core, halo);
     rg.position.set(x, 0, z);
-    rg.userData.relicIdx = idx;
+    rg.visible = !alreadyCollectedIds.includes(relicId);
     scene.add(rg);
-    relics.push(rg);
+    relics.push({ id: relicId, group: rg });
   });
 
   return { relics, npcGroups };
@@ -409,7 +502,6 @@ export function buildRacingScene(
 
   addHorizonPerimeter(scene, 0x132c54);
 
-  // Inner Sapphire Oasis Lake
   const lake = new THREE.Mesh(
     new THREE.CircleGeometry(trackRadius - trackHalfWidth - 4, 48),
     new THREE.MeshStandardMaterial({ color: 0x0891b2, roughness: 0.14, metalness: 0.5 })
@@ -418,7 +510,6 @@ export function buildRacingScene(
   lake.position.y = 0.01;
   scene.add(lake);
 
-  // Circular Highway Ring
   const trackRing = new THREE.Mesh(
     new THREE.RingGeometry(trackRadius - trackHalfWidth, trackRadius + trackHalfWidth, 84),
     new THREE.MeshStandardMaterial({
@@ -434,7 +525,6 @@ export function buildRacingScene(
   trackRing.receiveShadow = true;
   scene.add(trackRing);
 
-  // Inner & Outer Glowing Edge Rails
   const innerRail = new THREE.Mesh(
     new THREE.TorusGeometry(trackRadius - trackHalfWidth, 0.2, 8, 84),
     new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.9 })
@@ -450,9 +540,8 @@ export function buildRacingScene(
   outerRail.position.y = 0.2;
   scene.add(innerRail, outerRail);
 
-  // Checkpoints & Turbo Boost Pads
-  const checkpoints: { x: number; z: number; angle: number; ring: THREE.Mesh }[] = [];
-  const boostPads: { x: number; z: number; mesh: THREE.Mesh }[] = [];
+  const checkpoints: RacingWorldObjects['checkpoints'] = [];
+  const boostPads: RacingWorldObjects['boostPads'] = [];
 
   for (let i = 0; i < 8; i++) {
     const angle = (i / 8) * Math.PI * 2;
@@ -488,7 +577,30 @@ export function buildRacingScene(
     }
   }
 
-  return { boostPads, checkpoints, trackRadius, trackHalfWidth };
+  // 3 AI Hover-Glider Rivals
+  const rivalConfigs = [
+    { hull: 0x059669, glow: 0x34d399, offset: -2.4, angle: 0.08, speed: 0.59 },
+    { hull: 0x6d28d9, glow: 0xa78bfa, offset: 2.3, angle: 0.04, speed: 0.65 },
+    { hull: 0x0284c7, glow: 0x67e8f9, offset: -0.9, angle: 0.14, speed: 0.54 },
+  ];
+  const baseOutfit = QS_OUTFITS[4];
+  const rivals: RacingRival[] = rivalConfigs.map((cfg) => {
+    const mesh = buildHoverGlider(baseOutfit, cfg.hull, cfg.glow);
+    mesh.scale.setScalar(0.92);
+    const r = trackRadius + cfg.offset;
+    mesh.position.set(Math.cos(cfg.angle) * r, 0.28, Math.sin(cfg.angle) * r);
+    mesh.rotation.y = -cfg.angle;
+    scene.add(mesh);
+    return {
+      mesh,
+      angle: cfg.angle,
+      radiusOffset: cfg.offset,
+      baseAngularSpeed: cfg.speed,
+      lap: 1,
+    };
+  });
+
+  return { boostPads, checkpoints, rivals, trackRadius, trackHalfWidth };
 }
 
 export function buildPuzzleScene(
@@ -514,6 +626,13 @@ export function buildPuzzleScene(
     [-4.8, 3.8],
     [4.8, 3.8],
   ];
+
+  // Sacred geometry floor pattern lines linking each pillar to center
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35 });
+  const centerNode = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.45, 24), lineMat);
+  centerNode.rotation.x = -Math.PI / 2;
+  centerNode.position.set(0, 0.03, 0.65);
+  scene.add(centerNode);
 
   const pillars: PuzzleWorldObjects['pillars'] = [];
   coords.forEach(([x, z], index) => {
@@ -551,7 +670,6 @@ export function buildPuzzleScene(
     pillars.push({ index, pedestal, crystal, halo });
   });
 
-  // Central Portal Arch behind pillars
   const gateFrame = new THREE.Mesh(
     new THREE.TorusGeometry(3.2, 0.34, 12, 32, Math.PI),
     new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.2, metalness: 0.88 })
@@ -651,8 +769,17 @@ export function buildCreativePropMesh(kind: CreativePropKind, colorHex: string):
     const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 0), metalMat);
     orb.position.y = 2.15;
     group.add(basin, water, spire, orb);
+  } else if (kind === 'courtyard') {
+    const slab = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.4, 0.18, 8), stoneMat);
+    slab.position.y = 0.09;
+    slab.receiveShadow = true;
+    const inlay = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 0.21, 8), accentMat);
+    inlay.position.y = 0.11;
+    const star = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.23, 2.6), metalMat);
+    star.position.y = 0.12;
+    star.rotation.y = Math.PI / 4;
+    group.add(slab, inlay, star);
   } else {
-    // 'tree'
     const t = buildCompositeTree();
     const blossom = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), accentMat);
     blossom.position.set(-0.35, 3.0, -0.2);
@@ -684,6 +811,7 @@ export function syncCreativePropsGroup(
     const mesh = buildCreativePropMesh(item.kind, item.colorHex);
     mesh.position.set(item.x, 0, item.z);
     mesh.rotation.y = item.rotationY;
+    mesh.scale.setScalar(item.scale ?? 1);
     placedRoot.add(mesh);
   }
 }
@@ -705,6 +833,7 @@ export function buildCreativeScene(
 
   addHorizonPerimeter(scene, 0x0b2d4a);
 
+  const cursorGroup = new THREE.Group();
   const cursorRing = new THREE.Mesh(
     new THREE.RingGeometry(1.1, 1.38, 32),
     new THREE.MeshBasicMaterial({
@@ -715,14 +844,23 @@ export function buildCreativeScene(
     })
   );
   cursorRing.rotation.x = -Math.PI / 2;
-  cursorRing.position.set(0, 0.05, 0);
-  scene.add(cursorRing);
+  cursorRing.position.y = 0.05;
+
+  const cursorArrow = new THREE.Mesh(
+    new THREE.ConeGeometry(0.28, 0.72, 6),
+    new THREE.MeshBasicMaterial({ color: 0x34d399 })
+  );
+  cursorArrow.rotation.x = Math.PI / 2;
+  cursorArrow.position.set(0, 0.25, 1.6);
+
+  cursorGroup.add(cursorRing, cursorArrow);
+  scene.add(cursorGroup);
 
   const placedRoot = new THREE.Group();
   scene.add(placedRoot);
   syncCreativePropsGroup(placedRoot, initialItems);
 
-  return { cursorRing, placedRoot };
+  return { cursorGroup, cursorRing, cursorArrow, placedRoot };
 }
 
 export function buildEducationScene(
@@ -731,7 +869,7 @@ export function buildEducationScene(
 ): EducationWorldObjects {
   const floorTex = createGeometricTileTexture(renderer, '#061329', '#38BDF8', '#8B5CF6', 16, 16);
   const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(42, 48),
+    new THREE.CircleGeometry(52, 48),
     new THREE.MeshStandardMaterial({
       map: floorTex,
       roughness: 0.35,
@@ -744,16 +882,16 @@ export function buildEducationScene(
   floor.position.y = -4.2;
   scene.add(floor);
 
-  // Starfield dome (InstancedMesh > 120 stars)
+  // Starfield dome (InstancedMesh > 160 stars)
   const starGeo = new THREE.OctahedronGeometry(0.14, 0);
   const starMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
-  const starCount = 160;
+  const starCount = 180;
   const stars = new THREE.InstancedMesh(starGeo, starMat, starCount);
   const dummy = new THREE.Object3D();
   for (let i = 0; i < starCount; i++) {
     const theta = (i * 2.39996) % (Math.PI * 2);
     const phi = Math.acos(1 - (2 * (i + 0.5)) / starCount);
-    const r = 48 + (i % 5) * 4;
+    const r = 54 + (i % 5) * 4;
     dummy.position.set(
       r * Math.sin(phi) * Math.cos(theta),
       Math.abs(r * Math.cos(phi)) - 2,
@@ -771,8 +909,8 @@ export function buildEducationScene(
   for (const node of COSMOS_NODES) {
     if (node.orbitRadius > 0) {
       const orbitPath = new THREE.Mesh(
-        new THREE.TorusGeometry(node.orbitRadius, 0.04, 6, 72),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28 })
+        new THREE.TorusGeometry(node.orbitRadius, 0.04, 6, 80),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.25 })
       );
       orbitPath.rotation.x = Math.PI / 2;
       orbitPath.position.y = 1.6;
@@ -785,9 +923,9 @@ export function buildEducationScene(
       new THREE.MeshStandardMaterial({
         color: node.color,
         emissive: node.emissive,
-        emissiveIntensity: node.id === 'sun' ? 1.15 : 0.35,
+        emissiveIntensity: node.id === 'sun' ? 1.25 : 0.38,
         roughness: 0.32,
-        metalness: 0.25,
+        metalness: 0.22,
       })
     );
     sphere.userData.cosmosId = node.id;
@@ -810,6 +948,39 @@ export function buildEducationScene(
       group.add(ring);
     }
 
+    if (node.isConstellation) {
+      // 3D Orion Belt + Sirius Constellation cluster
+      const starOffsets = [
+        new THREE.Vector3(-1.4, 0.7, -0.5),
+        new THREE.Vector3(-0.7, 0.9, -0.2),
+        new THREE.Vector3(0.0, 1.1, 0.1),
+        new THREE.Vector3(-1.8, 2.0, -0.8),
+        new THREE.Vector3(0.6, 2.2, 0.2),
+        new THREE.Vector3(0, 0, 0),
+      ];
+      const miniStarMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
+      for (const offset of starOffsets.slice(0, 5)) {
+        const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), miniStarMat);
+        s.position.copy(offset);
+        s.userData.cosmosId = node.id;
+        group.add(s);
+      }
+      const lineGeo = new THREE.BufferGeometry().setFromPoints([
+        starOffsets[3],
+        starOffsets[0],
+        starOffsets[1],
+        starOffsets[2],
+        starOffsets[4],
+        starOffsets[2],
+        starOffsets[5],
+      ]);
+      const constellationLines = new THREE.Line(
+        lineGeo,
+        new THREE.LineBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.75 })
+      );
+      group.add(constellationLines);
+    }
+
     group.position.set(node.orbitRadius, 1.6, 0);
     scene.add(group);
     bodies.push({
@@ -826,7 +997,7 @@ export function buildEducationScene(
 export function buildMultiplayerPlazaScene(
   scene: THREE.Scene,
   renderer: THREE.WebGLRenderer
-): { beacons: THREE.Mesh[] } {
+): MultiplayerWorldObjects {
   const tileTex = createGeometricTileTexture(renderer, '#0D1E42', '#38BDF8', '#A78BFA', 18, 18);
   const floor = new THREE.Mesh(
     new THREE.CircleGeometry(55, 48),
@@ -866,5 +1037,12 @@ export function buildMultiplayerPlazaScene(
     beacons.push(crystal);
   }
 
-  return { beacons };
+  // Local Co-Op Companion Avatar standing on side pad (for local staging preview)
+  const companionRig = buildCharacterRig(QS_CHARACTERS[1], QS_OUTFITS[1], 'compass');
+  companionRig.root.position.set(2.4, 0, 2);
+  companionRig.root.rotation.y = -0.35;
+  companionRig.root.visible = false;
+  scene.add(companionRig.root);
+
+  return { beacons, companionRig };
 }

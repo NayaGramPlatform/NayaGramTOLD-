@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Activity,
   ArrowLeft,
   Award,
   Check,
@@ -41,13 +42,15 @@ import {
   QS_WORLDS,
   toBnNumber,
 } from '../storage/gameSave';
+import { COSMOS_NODES } from '../data/worldContent';
 import { gameSynth } from '../audio/soundSynth';
 import { QS_ACCESSORIES } from './QSHubMenus';
+import { QSCharacterPreview } from './QSCharacterPreview';
 
 type HomeSectionTab = 'worlds' | 'customize' | 'profile' | 'settings';
 
 interface QSGamingHomeProps {
-  onLaunchWorld: (mode: GameModeId) => void;
+  onLaunchWorld: (mode: GameModeId, resumeCheckpoint?: boolean) => void;
   onBackToQalbeSalim: () => void;
 }
 
@@ -57,6 +60,7 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
 }) => {
   const [save, setSave] = useState<PlayerSaveState>(() => loadGameSave());
   const [tab, setTab] = useState<HomeSectionTab>('worlds');
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const isBn = save.language === 'bn';
   const fmt = (n: number | string) => (isBn ? toBnNumber(n) : String(n));
@@ -68,6 +72,10 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
   const activeOutfit = useMemo(
     () => QS_OUTFITS.find((o) => o.id === save.selectedOutfit) ?? QS_OUTFITS[0],
     [save.selectedOutfit]
+  );
+  const lastWorldDef = useMemo(
+    () => QS_WORLDS.find((w) => w.id === save.lastPlayedWorld) ?? QS_WORLDS[0],
+    [save.lastPlayedWorld]
   );
 
   const updateAndSave = (updater: (prev: PlayerSaveState) => PlayerSaveState) => {
@@ -83,6 +91,8 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
     switch (questId) {
       case 'q_noor_150':
         return Math.min(150, save.noorPoints);
+      case 'q_adventure_clear':
+        return save.adventureCompletions;
       case 'q_openworld_elders':
         return save.npcMet.length;
       case 'q_racing_lap':
@@ -96,9 +106,13 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
     }
   };
 
+  const xpPct = Math.round((levelInfo.currentXp / levelInfo.nextLevelXp) * 100);
+  const hasSavedAdventure =
+    save.adventureSavedRun !== null && save.adventureSavedRun.checkpoint > 0;
+
   return (
     <div className="space-y-6">
-      {/* Gaming Division Hero Banner (Harmonized with Qalbe Salim Palette) */}
+      {/* Gaming Division Hero Banner with Integrated 3D Character Preview */}
       <section className="qs-hero-gradient relative overflow-hidden rounded-3xl p-6 text-white shadow-2xl shadow-blue-950/25 sm:p-8">
         <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
           <div className="max-w-2xl">
@@ -116,7 +130,7 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
             </h1>
             <p className="mt-2.5 text-sm leading-relaxed text-sky-100/95 sm:text-base">
               {isBn
-                ? 'অ্যাডভেঞ্চার, এক্সপ্লোরেশন, রেসিং, পাজল, ক্রিয়েটিভ ৩ডি স্যান্ডবক্স ও মহাজাগতিক বিজ্ঞান অন্বেষণ—সবই একটি নিরাপদ, শালীন ও মূল অ্যাপের সাথে সংযুক্ত অভিজ্ঞতায়।'
+                ? 'অ্যাডভেঞ্চার, এক্সপ্লোরেশন, রেসিং, পাজল, ক্রিয়েটিভ ৩ডি স্যান্ডবক্স ও মহাজাগতিক বিজ্ঞান অন্বেষণ—সবই একটি নিরাপদ ও মূল অ্যাপের সাথে সংযুক্ত অভিজ্ঞতায়।'
                 : 'Seven connected 3D realms—Adventure, Exploration, Racing, Puzzle, Creative Builder, Educational Discovery, and Co-Op Staging—built seamlessly inside Qalbe Salim.'}
             </p>
 
@@ -126,13 +140,30 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
                 onClick={() => {
                   gameSynth.unlock();
                   gameSynth.play('win');
-                  onLaunchWorld('adventure');
+                  onLaunchWorld('adventure', false);
                 }}
                 className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-2xl bg-white px-5 py-2.5 text-sm font-extrabold text-[#06204A] shadow-xl transition-transform hover:bg-sky-50 active:scale-95"
               >
                 <Play className="h-4 w-4 fill-current text-emerald-600" />
-                {isBn ? '৩ডি গেমে প্রবেশ করুন' : 'Launch 3D Adventure'}
+                {isBn ? '৩ডি অ্যাডভেঞ্চার খেলুন' : 'Launch 3D Adventure'}
               </button>
+
+              {hasSavedAdventure && save.adventureSavedRun && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    gameSynth.unlock();
+                    gameSynth.play('puzzle');
+                    onLaunchWorld('adventure', true);
+                  }}
+                  className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-2xl bg-emerald-500 px-4 py-2.5 text-sm font-extrabold text-white shadow-lg transition-transform hover:bg-emerald-400 active:scale-95"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  {isBn
+                    ? `চেকপয়েন্ট ${fmt(save.adventureSavedRun.checkpoint)} থেকে চালু`
+                    : `Resume CP ${save.adventureSavedRun.checkpoint}`}
+                </button>
+              )}
 
               <button
                 type="button"
@@ -145,37 +176,172 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
             </div>
           </div>
 
-          {/* Player Snapshot Card */}
-          <div className="w-full shrink-0 rounded-2xl border border-white/20 bg-[#061838]/75 p-5 lg:w-72">
+          {/* Player Snapshot + Live 3D Character Preview */}
+          <div className="w-full shrink-0 rounded-2xl border border-white/20 bg-[#061838]/85 p-4 lg:w-80">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-cyan-300">
-                {isBn ? 'অভিযাত্রী প্রোফাইল' : 'Explorer Status'}
+                {save.playerName}
               </span>
               <span className="text-xs font-extrabold text-emerald-300 tabular-nums">
                 Lv {fmt(levelInfo.level)}
               </span>
             </div>
-            <div className="mt-1 text-lg font-extrabold text-white">{save.playerName}</div>
-            <div className="text-xs text-sky-200">
-              {isBn ? activeHero.nameBn : activeHero.nameEn} ·{' '}
-              {isBn ? activeOutfit.labelBn : activeOutfit.labelEn}
+            <div className="mt-2 h-40 w-full">
+              <QSCharacterPreview
+                characterId={save.selectedCharacter}
+                outfitId={save.selectedOutfit}
+                accessoryId={save.selectedAccessory}
+                reducedMotion={save.reducedMotion}
+                label={`${isBn ? activeHero.nameBn : activeHero.nameEn}`}
+                className="h-full w-full"
+              />
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-2.5">
+            <div className="mt-3">
+              <div className="flex items-center justify-between text-[11px] text-sky-200 tabular-nums">
+                <span>{isBn ? activeOutfit.labelBn : activeOutfit.labelEn}</span>
+                <span>
+                  {fmt(levelInfo.currentXp)}/{fmt(levelInfo.nextLevelXp)} XP
+                </span>
+              </div>
+              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#041026]">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all"
+                  style={{ width: `${xpPct}%` }}
+                />
+              </div>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-2">
               <div className="rounded-xl bg-[#041026] p-2.5">
                 <div className="text-[11px] text-cyan-300">
                   {isBn ? 'নূর পয়েন্ট' : 'Noor Points'}
                 </div>
-                <div className="text-lg font-extrabold text-white tabular-nums">
+                <div className="text-base font-extrabold text-white tabular-nums">
                   {fmt(save.noorPoints)}
                 </div>
               </div>
               <div className="rounded-xl bg-[#041026] p-2.5">
                 <div className="text-[11px] text-emerald-300">
-                  {isBn ? 'ক্রিয়েটিভ স্থাপনা' : '3D Builds'}
+                  {isBn ? 'অ্যাডভেঞ্চার জয়' : 'Adventures Won'}
                 </div>
-                <div className="text-lg font-extrabold text-white tabular-nums">
-                  {fmt(save.creativeStructures.length)}
+                <div className="text-base font-extrabold text-white tabular-nums">
+                  {fmt(save.adventureCompletions)}
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Continue Playing & Recent Game Progress Strip */}
+      <section className="grid gap-4 lg:grid-cols-12">
+        <div className="qs-surface flex flex-col justify-between p-5 lg:col-span-5">
+          <div>
+            <div className="text-xs font-bold text-[#0891B2] dark:text-cyan-300">
+              {isBn ? 'সর্বশেষ সেশন থেকে চালু করুন' : 'CONTINUE PLAYING'}
+            </div>
+            <h2 className="mt-1 text-lg font-extrabold text-[#081D38] dark:text-white">
+              {hasSavedAdventure
+                ? isBn
+                  ? 'অ্যাডভেঞ্চার ওয়ার্ল্ড · সংরক্ষিত চেকপয়েন্ট'
+                  : 'Adventure World · Saved Checkpoint'
+                : isBn
+                  ? lastWorldDef.titleBn
+                  : lastWorldDef.titleEn}
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-[#3B5978] dark:text-[#A9C2DD]">
+              {hasSavedAdventure && save.adventureSavedRun
+                ? isBn
+                  ? `চেকপয়েন্ট ${fmt(save.adventureSavedRun.checkpoint)}/৩ সংরক্ষিত · স্কোর +${fmt(
+                      save.adventureSavedRun.sessionScore
+                    )} · অরব ${fmt(save.adventureSavedRun.orbsInRun)}`
+                  : `Saved at Checkpoint ${save.adventureSavedRun.checkpoint}/3 · Score +${save.adventureSavedRun.sessionScore} · ${save.adventureSavedRun.orbsInRun} Orbs`
+                : isBn
+                  ? lastWorldDef.subtitleBn
+                  : lastWorldDef.subtitleEn}
+            </p>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {hasSavedAdventure ? (
+              <button
+                type="button"
+                onClick={() => {
+                  gameSynth.unlock();
+                  gameSynth.play('win');
+                  onLaunchWorld('adventure', true);
+                }}
+                className="qs-btn-sapphire flex-1"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                {isBn ? 'চেকপয়েন্ট থেকে চালান' : 'Resume Checkpoint'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  gameSynth.unlock();
+                  gameSynth.play('win');
+                  onLaunchWorld(lastWorldDef.id, false);
+                }}
+                className="qs-btn-sapphire flex-1"
+              >
+                <Play className="h-4 w-4 fill-current" />
+                {isBn ? 'শেষ ওয়ার্ল্ড খেলুন' : 'Continue World'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="qs-surface p-5 lg:col-span-7">
+          <div className="text-xs font-bold text-[#0891B2] dark:text-cyan-300">
+            {isBn ? 'সাম্প্রতিক খেলার অগ্রগতি' : 'RECENT GAME PROGRESS'}
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="rounded-2xl border border-[#DCE9F7] bg-[#F3F8FF] p-3 dark:border-[#1B3763] dark:bg-[#07152C]">
+              <div className="text-[11px] font-semibold text-[#4D6988] dark:text-[#9CB7D4]">
+                {isBn ? 'সেরা অ্যাডভেঞ্চার' : 'Best Adventure'}
+              </div>
+              <div className="mt-0.5 text-lg font-extrabold text-[#081D38] dark:text-white tabular-nums">
+                {fmt(save.bestAdventureScore)}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-[#DCE9F7] bg-[#F3F8FF] p-3 dark:border-[#1B3763] dark:bg-[#07152C]">
+              <div className="text-[11px] font-semibold text-[#4D6988] dark:text-[#9CB7D4]">
+                {isBn ? 'এক্সপ্লোর রিলিক' : 'Valley Relics'}
+              </div>
+              <div className="mt-0.5 text-lg font-extrabold text-emerald-600 dark:text-emerald-300 tabular-nums">
+                {fmt(save.collectedRelicIds.length)}/{fmt(6)}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-[#DCE9F7] bg-[#F3F8FF] p-3 dark:border-[#1B3763] dark:bg-[#07152C]">
+              <div className="text-[11px] font-semibold text-[#4D6988] dark:text-[#9CB7D4]">
+                {isBn ? 'সেরা রেস ল্যাপ' : 'Best Race Time'}
+              </div>
+              <div className="mt-0.5 text-lg font-extrabold text-[#1D4ED8] dark:text-cyan-300 tabular-nums">
+                {save.bestRaceLapSec ? `${save.bestRaceLapSec.toFixed(1)}s` : '--'}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-[#DCE9F7] bg-[#F3F8FF] p-3 dark:border-[#1B3763] dark:bg-[#07152C]">
+              <div className="text-[11px] font-semibold text-[#4D6988] dark:text-[#9CB7D4]">
+                {isBn ? 'ধাঁধা সমাধান' : 'Puzzles Solved'}
+              </div>
+              <div className="mt-0.5 text-lg font-extrabold text-violet-600 dark:text-violet-300 tabular-nums">
+                {fmt(save.puzzlesSolved)}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-[#DCE9F7] bg-[#F3F8FF] p-3 dark:border-[#1B3763] dark:bg-[#07152C]">
+              <div className="text-[11px] font-semibold text-[#4D6988] dark:text-[#9CB7D4]">
+                {isBn ? 'ক্রিয়েটিভ স্থাপনা' : '3D Structures'}
+              </div>
+              <div className="mt-0.5 text-lg font-extrabold text-[#0891B2] dark:text-cyan-300 tabular-nums">
+                {fmt(save.creativeStructures.length)}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-[#DCE9F7] bg-[#F3F8FF] p-3 dark:border-[#1B3763] dark:bg-[#07152C]">
+              <div className="text-[11px] font-semibold text-[#4D6988] dark:text-[#9CB7D4]">
+                {isBn ? 'মহাকাশ পর্যবেক্ষণ' : 'Cosmos Observed'}
+              </div>
+              <div className="mt-0.5 text-lg font-extrabold text-teal-600 dark:text-teal-300 tabular-nums">
+                {fmt(save.cosmosDiscovered.length)}/{fmt(COSMOS_NODES.length)}
               </div>
             </div>
           </div>
@@ -190,7 +356,7 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
               { id: 'worlds', bn: '৭টি গেমিং ওয়ার্ল্ড', en: '7 Gaming Worlds', icon: Gamepad2 },
               { id: 'customize', bn: 'চরিত্র ও ইনভেন্টরি', en: 'Characters & Gear', icon: UserCheck },
               { id: 'profile', bn: 'মিশন ও অর্জন', en: 'Quests & Profile', icon: Trophy },
-              { id: 'settings', bn: 'সেটিংস ও আর্কিটেকচার', en: 'Settings & Tech', icon: Sliders },
+              { id: 'settings', bn: 'সেটিংস ও পারফরম্যান্স', en: 'Settings & Tech', icon: Sliders },
             ] as const
           ).map((item) => {
             const Icon = item.icon;
@@ -203,7 +369,7 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
                   gameSynth.play('ui');
                   setTab(item.id);
                 }}
-                className={`inline-flex cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition-all sm:text-sm ${
+                className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition-all sm:text-sm ${
                   active
                     ? 'bg-gradient-to-r from-[#1D4ED8] to-[#0891B2] text-white shadow-md'
                     : 'qs-btn-ghost'
@@ -224,7 +390,7 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
               language: prev.language === 'bn' ? 'en' : 'bn',
             }))
           }
-          className="qs-btn-ghost px-3.5 py-2 text-xs font-bold"
+          className="qs-btn-ghost min-h-[44px] px-3.5 py-2 text-xs font-bold"
         >
           {isBn ? 'English View' : 'বাংলা সংস্করণ'}
         </button>
@@ -238,7 +404,7 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
               <div>
                 <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#0891B2] dark:text-cyan-300">
                   <span>{isBn ? world.badgeBn : world.badgeEn}</span>
-                  <span>WebGL 3D</span>
+                  <span>{isBn ? world.statusBn : world.statusEn}</span>
                 </div>
                 <h2 className="mt-1.5 text-lg font-extrabold text-[#081D38] dark:text-white">
                   {isBn ? world.titleBn : world.titleEn}
@@ -255,9 +421,9 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
                 onClick={() => {
                   gameSynth.unlock();
                   gameSynth.play('win');
-                  onLaunchWorld(world.id);
+                  onLaunchWorld(world.id, false);
                 }}
-                className="qs-btn-sapphire mt-4 w-full"
+                className="qs-btn-sapphire mt-4 min-h-[44px] w-full"
               >
                 <Play className="h-4 w-4 fill-current" />
                 {isBn ? 'এই ওয়ার্ল্ড খেলুন' : 'Play World'}
@@ -267,56 +433,81 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
         </section>
       )}
 
-      {/* TAB 2: CHARACTERS, OUTFITS, ACCESSORIES & INVENTORY */}
+      {/* TAB 2: CHARACTERS, LIVE 3D PREVIEW, OUTFITS, ACCESSORIES & INVENTORY */}
       {tab === 'customize' && (
         <section className="space-y-6">
-          <div className="qs-surface p-6">
-            <h2 className="text-lg font-extrabold text-[#081D38] dark:text-white">
-              {isBn ? 'মূল ৩ডি চরিত্র নির্বাচন' : 'Original 3D Characters'}
-            </h2>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              {QS_CHARACTERS.map((char) => {
-                const selected = save.selectedCharacter === char.id;
-                return (
-                  <button
-                    key={char.id}
-                    type="button"
-                    onClick={() => {
-                      gameSynth.play('ui');
-                      updateAndSave((p) => ({ ...p, selectedCharacter: char.id as CharacterId }));
-                    }}
-                    className={`flex cursor-pointer flex-col justify-between rounded-2xl border p-4 text-left transition-all ${
-                      selected
-                        ? 'border-[#0891B2] bg-[#E8F4FE] dark:border-cyan-400 dark:bg-[#0E274D]'
-                        : 'border-[#CEE1F6] bg-[#F5FAFF] hover:border-cyan-400 dark:border-[#1B3763] dark:bg-[#08172E]'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-base font-extrabold text-[#081D38] dark:text-white">
-                          {isBn ? char.nameBn : char.nameEn}
-                        </span>
-                        {selected && (
-                          <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-300">
-                            <Check className="h-3.5 w-3.5" />
-                            {isBn ? 'সক্রিয়' : 'Active'}
+          <div className="qs-surface grid gap-6 p-6 lg:grid-cols-12">
+            <div className="flex flex-col justify-between lg:col-span-4">
+              <div>
+                <h2 className="text-lg font-extrabold text-[#081D38] dark:text-white">
+                  {isBn ? 'লাইভ ৩ডি হিরো প্রিভিউ' : 'Live 3D Hero Preview'}
+                </h2>
+                <p className="mt-1 text-xs text-[#4D6988] dark:text-[#9CB7D4]">
+                  {isBn
+                    ? 'চরিত্র, পোশাক বা অ্যাক্সেসরি পরিবর্তন করলে তাৎক্ষণিক ৩ডি পরিবর্তন দেখুন।'
+                    : 'Real-time WebGL preview updates as you switch character, outfit, or gear.'}
+                </p>
+              </div>
+              <div className="mt-4 h-64 w-full">
+                <QSCharacterPreview
+                  characterId={save.selectedCharacter}
+                  outfitId={save.selectedOutfit}
+                  accessoryId={save.selectedAccessory}
+                  reducedMotion={save.reducedMotion}
+                  label={isBn ? activeHero.abilityBn : activeHero.abilityEn}
+                  className="h-full w-full"
+                />
+              </div>
+            </div>
+
+            <div className="lg:col-span-8">
+              <h2 className="text-lg font-extrabold text-[#081D38] dark:text-white">
+                {isBn ? 'মূল ৩ডি চরিত্র নির্বাচন' : 'Original 3D Characters'}
+              </h2>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                {QS_CHARACTERS.map((char) => {
+                  const selected = save.selectedCharacter === char.id;
+                  return (
+                    <button
+                      key={char.id}
+                      type="button"
+                      onClick={() => {
+                        gameSynth.play('ui');
+                        updateAndSave((p) => ({ ...p, selectedCharacter: char.id as CharacterId }));
+                      }}
+                      className={`flex cursor-pointer flex-col justify-between rounded-2xl border p-4 text-left transition-all ${
+                        selected
+                          ? 'border-[#0891B2] bg-[#E8F4FE] dark:border-cyan-400 dark:bg-[#0E274D]'
+                          : 'border-[#CEE1F6] bg-[#F5FAFF] hover:border-cyan-400 dark:border-[#1B3763] dark:bg-[#08172E]'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between">
+                          <span className="text-base font-extrabold text-[#081D38] dark:text-white">
+                            {isBn ? char.nameBn : char.nameEn}
                           </span>
-                        )}
+                          {selected && (
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-300">
+                              <Check className="h-3.5 w-3.5" />
+                              {isBn ? 'সক্রিয়' : 'Active'}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 text-xs font-bold text-[#0891B2] dark:text-cyan-300">
+                          {isBn ? char.roleBn : char.roleEn}
+                        </div>
+                        <p className="mt-2 text-xs leading-relaxed text-[#355678] dark:text-[#A9C2DD]">
+                          {isBn ? char.backstoryBn : char.backstoryEn}
+                        </p>
                       </div>
-                      <div className="mt-0.5 text-xs font-bold text-[#0891B2] dark:text-cyan-300">
-                        {isBn ? char.roleBn : char.roleEn}
+                      <div className="mt-3 flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                        <Sparkles className="h-3.5 w-3.5" />
+                        {isBn ? char.abilityBn : char.abilityEn}
                       </div>
-                      <p className="mt-2 text-xs leading-relaxed text-[#355678] dark:text-[#A9C2DD]">
-                        {isBn ? char.backstoryBn : char.backstoryEn}
-                      </p>
-                    </div>
-                    <div className="mt-3 flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                      <Sparkles className="h-3.5 w-3.5" />
-                      {isBn ? char.abilityBn : char.abilityEn}
-                    </div>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
@@ -334,7 +525,7 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
                       gameSynth.play('ui');
                       updateAndSave((p) => ({ ...p, selectedOutfit: out.id as OutfitThemeId }));
                     }}
-                    className={`flex cursor-pointer flex-col items-center gap-2 rounded-2xl border p-3 ${
+                    className={`flex min-h-[76px] cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border p-3 ${
                       save.selectedOutfit === out.id
                         ? 'border-cyan-500 bg-[#E6F4FE] dark:bg-[#0E274D]'
                         : 'border-[#CEE1F6] bg-[#F5FAFF] dark:border-[#1B3763] dark:bg-[#08172E]'
@@ -360,7 +551,7 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
                       gameSynth.play('ui');
                       updateAndSave((p) => ({ ...p, selectedAccessory: acc.id as AccessoryId }));
                     }}
-                    className={`cursor-pointer rounded-xl border px-3 py-2 text-xs font-bold ${
+                    className={`min-h-[44px] cursor-pointer rounded-xl border px-3 py-2 text-xs font-bold ${
                       save.selectedAccessory === acc.id
                         ? 'border-cyan-500 bg-[#1D4ED8] text-white'
                         : 'border-[#CEE1F6] bg-[#F5FAFF] text-[#113054] dark:border-[#1B3763] dark:bg-[#08172E] dark:text-slate-200'
@@ -417,7 +608,7 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
                             };
                           });
                         }}
-                        className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold tabular-nums ${
+                        className={`min-h-[44px] shrink-0 rounded-xl px-3.5 py-2 text-xs font-bold tabular-nums ${
                           maxed
                             ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
                             : canAfford
@@ -533,7 +724,7 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
                               }
                         );
                       }}
-                      className={`shrink-0 rounded-xl px-4 py-2 text-xs font-bold ${
+                      className={`min-h-[44px] shrink-0 rounded-xl px-4 py-2 text-xs font-bold ${
                         claimed
                           ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                           : ready
@@ -622,10 +813,8 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
                     key={q}
                     type="button"
                     onClick={() => updateAndSave((p) => ({ ...p, graphics: q }))}
-                    className={`cursor-pointer rounded-xl py-2.5 text-xs font-bold capitalize ${
-                      save.graphics === q
-                        ? 'bg-[#0891B2] text-white'
-                        : 'qs-btn-ghost'
+                    className={`min-h-[44px] cursor-pointer rounded-xl py-2.5 text-xs font-bold capitalize ${
+                      save.graphics === q ? 'bg-[#0891B2] text-white' : 'qs-btn-ghost'
                     }`}
                   >
                     {q}
@@ -637,16 +826,14 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
                   ? 'Android লো-এন্ড ডিভাইসের জন্য Low বা Medium গ্রাফিক্স নির্বাচন করুন।'
                   : 'Select Low or Medium for optimal battery & thermal stability on mobile devices.'}
               </p>
-            </div>
 
-            <div className="space-y-3">
-              <div className="grid grid-cols-3 gap-2">
+              <div className="mt-4 grid grid-cols-3 gap-2">
                 {(['follow', 'wide', 'cinematic'] as CameraMode[]).map((cm) => (
                   <button
                     key={cm}
                     type="button"
                     onClick={() => updateAndSave((p) => ({ ...p, cameraMode: cm }))}
-                    className={`cursor-pointer rounded-xl py-2.5 text-xs font-bold capitalize ${
+                    className={`min-h-[44px] cursor-pointer rounded-xl py-2.5 text-xs font-bold capitalize ${
                       save.cameraMode === cm ? 'bg-[#6D28D9] text-white' : 'qs-btn-ghost'
                     }`}
                   >
@@ -654,11 +841,13 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
                   </button>
                 ))}
               </div>
+            </div>
 
+            <div className="space-y-3">
               <button
                 type="button"
                 onClick={() => updateAndSave((p) => ({ ...p, sfxEnabled: !p.sfxEnabled }))}
-                className="flex w-full cursor-pointer items-center justify-between rounded-2xl border border-[#D4E6F9] bg-[#F3F8FF] px-4 py-3 text-xs font-bold dark:border-[#1B3763] dark:bg-[#08172E]"
+                className="flex min-h-[46px] w-full cursor-pointer items-center justify-between rounded-2xl border border-[#D4E6F9] bg-[#F3F8FF] px-4 py-3 text-xs font-bold dark:border-[#1B3763] dark:bg-[#08172E]"
               >
                 <span className="flex items-center gap-2">
                   {save.sfxEnabled ? (
@@ -674,7 +863,7 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
               <button
                 type="button"
                 onClick={() => updateAndSave((p) => ({ ...p, musicEnabled: !p.musicEnabled }))}
-                className="flex w-full cursor-pointer items-center justify-between rounded-2xl border border-[#D4E6F9] bg-[#F3F8FF] px-4 py-3 text-xs font-bold dark:border-[#1B3763] dark:bg-[#08172E]"
+                className="flex min-h-[46px] w-full cursor-pointer items-center justify-between rounded-2xl border border-[#D4E6F9] bg-[#F3F8FF] px-4 py-3 text-xs font-bold dark:border-[#1B3763] dark:bg-[#08172E]"
               >
                 <span className="flex items-center gap-2">
                   <Compass className="h-4 w-4 text-emerald-500" />
@@ -685,16 +874,52 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
 
               <button
                 type="button"
+                onClick={() => updateAndSave((p) => ({ ...p, showFps: !p.showFps }))}
+                className="flex min-h-[46px] w-full cursor-pointer items-center justify-between rounded-2xl border border-[#D4E6F9] bg-[#F3F8FF] px-4 py-3 text-xs font-bold dark:border-[#1B3763] dark:bg-[#08172E]"
+              >
+                <span className="flex items-center gap-2">
+                  <Activity className="h-4 w-4 text-blue-500" />
+                  {isBn ? 'লাইভ FPS মনিটর দেখান' : 'Show Live FPS Monitor'}
+                </span>
+                <span>{save.showFps ? 'ON' : 'OFF'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => updateAndSave((p) => ({ ...p, reducedMotion: !p.reducedMotion }))}
+                className="flex min-h-[46px] w-full cursor-pointer items-center justify-between rounded-2xl border border-[#D4E6F9] bg-[#F3F8FF] px-4 py-3 text-xs font-bold dark:border-[#1B3763] dark:bg-[#08172E]"
+              >
+                <span className="flex items-center gap-2">
+                  <Wind className="h-4 w-4 text-teal-500" />
+                  {isBn ? 'রিডিউসড মোশন (কম এনিমেশন)' : 'Reduced Motion'}
+                </span>
+                <span>{save.reducedMotion ? 'ON' : 'OFF'}</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => {
+                  if (!confirmReset) {
+                    setConfirmReset(true);
+                    window.setTimeout(() => setConfirmReset(false), 3200);
+                    return;
+                  }
+                  setConfirmReset(false);
                   gameSynth.play('taubah');
                   const fresh = defaultSaveState();
                   setSave(fresh);
                   persistGameSave(fresh);
                 }}
-                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200"
+                className="flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-700 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                {isBn ? 'গেম প্রগ্রেস রিসেট করুন' : 'Reset Game Save'}
+                {confirmReset
+                  ? isBn
+                    ? 'নিশ্চিত করতে আবার চাপুন'
+                    : 'Tap Again to Confirm Reset'
+                  : isBn
+                    ? 'গেম প্রগ্রেস রিসেট করুন'
+                    : 'Reset Game Save'}
               </button>
             </div>
           </div>
@@ -703,13 +928,13 @@ export const QSGamingHome: React.FC<QSGamingHomeProps> = ({
             <div className="flex items-center gap-2 text-sm font-extrabold text-[#1D4ED8] dark:text-cyan-300">
               <Cpu className="h-4 w-4" />
               {isBn
-                ? 'টেকনিক্যাল ইন্টিগ্রেশন মূল্যায়ন (Three.js WebGL2 + Qalbe Salim)'
-                : 'Technical Integration Architecture (Three.js WebGL2 inside Qalbe Salim)'}
+                ? 'টেকনিক্যাল ইন্টিগ্রেশন মূল্যায়ন (React + Vite + PWA + Three.js WebGL2)'
+                : 'Verified Technical Stack (React + Vite + PWA + Three.js WebGL2)'}
             </div>
             <p className="mt-2 text-xs leading-relaxed text-[#355678] dark:text-[#A9C2DD]">
               {isBn
-                ? 'এই প্রোজেক্টটি React + TypeScript + Vite + PWA + Android Capacitor/WebView আর্কিটেকচারে নির্মিত। তাই অতিরিক্ত ভারী Unity বা Unreal বাইনারি না ঢুকিয়ে হালকা ও দ্রুতগতির Three.js WebGL2 ইঞ্জিন সরাসরি Qalbe Salim-এর নেভিগেশন ও লাইফসাইকেল (background pause/resume, localStorage save, zero-external asset 404)-এর সাথে যুক্ত করা হয়েছে।'
-                : 'Because Qalbe Salim runs on React + TypeScript + Vite + Android-ready PWA, embedding lightweight modular Three.js (WebGL2) delivers native 3D worlds without bloating APK size with a separate Unity/Unreal runtime, while keeping Quran, Namaz, Zikr, and Diary completely isolated and safe.'}
+                ? 'এই প্রোজেক্টটি React 18, TypeScript, Vite 5, Tailwind CSS 4, vite-plugin-pwa এবং Three.js WebGL2 দিয়ে নির্মিত—যেখানে Qalbe Salim-এর নিজস্ব ডায়েরি/নামাজ/কোরআন Vault সম্পূর্ণ আলাদা থাকে এবং Android WebView/PWA ব্যাক-বাটন ও ব্যাকগ্রাউন্ড পজ সমর্থন করে।'
+                : 'Verified codebase architecture: React 18 + TypeScript + Vite 5 + Tailwind CSS 4 + vite-plugin-pwa + Three.js WebGL2. All Qalbe Salim Quran/Namaz/Diary data stays isolated from QS World localStorage schema v3.'}
             </p>
           </div>
         </section>

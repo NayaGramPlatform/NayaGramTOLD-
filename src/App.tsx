@@ -48,6 +48,7 @@ export default function App() {
   const [diaryEntries, setDiaryEntries] = useState<DiaryEntry[]>([]);
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [active3DMode, setActive3DMode] = useState<GameModeId | null>(null);
+  const [active3DResume, setActive3DResume] = useState(false);
   const [taqwaOpen, setTaqwaOpen] = useState(false);
   const [qiblaOpen, setQiblaOpen] = useState(false);
   const [flutterModalOpen, setFlutterModalOpen] = useState(false);
@@ -60,6 +61,26 @@ export default function App() {
       return false;
     }
   });
+
+  useEffect(() => {
+    const onPopState = (ev: PopStateEvent) => {
+      const state = (ev.state ?? {}) as { tab?: MainTab; qsworld3d?: GameModeId };
+      if (state.qsworld3d) {
+        setActive3DMode(state.qsworld3d);
+        setActiveTab('qsworld');
+        return;
+      }
+      setActive3DMode(null);
+      setActive3DResume(false);
+      if (state.tab) {
+        setActiveTab(state.tab);
+      } else {
+        setActiveTab((prev) => (prev === 'qsworld' ? 'home' : prev));
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   useEffect(() => {
     void loadDiaryEntries().then(setDiaryEntries);
@@ -197,6 +218,16 @@ export default function App() {
     setDiaryEntries(updated);
   }, []);
 
+  const handleLaunchWorld = useCallback((mode: GameModeId, resumeCheckpoint = false) => {
+    setActive3DResume(resumeCheckpoint);
+    setActive3DMode(mode);
+    try {
+      window.history.pushState({ tab: 'qsworld', qsworld3d: mode }, '');
+    } catch {
+      // Ignore history restriction
+    }
+  }, []);
+
   if (locked && vault.pinHash) {
     return (
       <AppLockScreen
@@ -211,13 +242,28 @@ export default function App() {
     return (
       <QSWorldApp
         initialMode={active3DMode}
+        initialResumeSaved={active3DResume}
         onExitToGamingHome={() => {
           setActive3DMode(null);
+          setActive3DResume(false);
           setActiveTab('qsworld');
+          try {
+            if (window.history.state?.qsworld3d) {
+              window.history.back();
+            }
+          } catch {
+            // Ignore history restriction
+          }
         }}
         onExitToCompanion={() => {
           setActive3DMode(null);
+          setActive3DResume(false);
           setActiveTab('home');
+          try {
+            window.history.replaceState({ tab: 'home' }, '');
+          } catch {
+            // Ignore history restriction
+          }
         }}
       />
     );
@@ -240,6 +286,13 @@ export default function App() {
   const handleSelectTab = (tab: MainTab) => {
     playClickSound('click');
     setActiveTab(tab);
+    try {
+      if (tab !== activeTab) {
+        window.history.pushState({ tab }, '');
+      }
+    } catch {
+      // Ignore history restriction
+    }
   };
 
   return (
@@ -397,8 +450,8 @@ export default function App() {
 
         {activeTab === 'qsworld' && (
           <QSGamingHome
-            onLaunchWorld={(mode) => setActive3DMode(mode)}
-            onBackToQalbeSalim={() => setActiveTab('home')}
+            onLaunchWorld={handleLaunchWorld}
+            onBackToQalbeSalim={() => handleSelectTab('home')}
           />
         )}
 

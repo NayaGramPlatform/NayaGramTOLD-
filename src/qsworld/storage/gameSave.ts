@@ -1,16 +1,27 @@
 import {
+  AccessoryId,
   AchievementDef,
+  AdventureSavedRun,
+  CameraMode,
+  CharacterId,
   CharacterProfile,
+  CreativeProject,
   CreativeProp,
+  CreativePropKind,
+  GameModeId,
   GameWorldDef,
+  GraphicsQuality,
+  LocaleLang,
   OutfitPalette,
+  OutfitThemeId,
   PlayerSaveState,
   QuestDef,
   UpgradeItem,
 } from '../types';
 
-const SAVE_KEY = 'qsworld_universe_save_v2';
-const LEGACY_SAVE_KEY = 'qsworld_universe_save_v1';
+const SAVE_KEY = 'qsworld_universe_save_v3';
+const LEGACY_V2_KEY = 'qsworld_universe_save_v2';
+const LEGACY_V1_KEY = 'qsworld_universe_save_v1';
 
 export const QS_CHARACTERS: CharacterProfile[] = [
   {
@@ -141,92 +152,106 @@ export const QS_WORLDS: GameWorldDef[] = [
     id: 'adventure',
     titleBn: 'অ্যাডভেঞ্চার ওয়ার্ল্ড',
     titleEn: 'Adventure World',
-    subtitleBn: '৩-লেনে নূর অরব সংগ্রহ, লাফ ও বাধা এড়ানোর অভিযান',
-    subtitleEn: '3-lane Light Orb runner, jump arcs & obstacle evasion',
+    subtitleBn: '৩-চেকপয়েন্ট অভিযান, নূর অরব সংগ্রহ, লাফ ও সেভ-কন্টিনিউ ক্যাম্পেইন',
+    subtitleEn: '3-checkpoint campaign, Light Orbs, obstacle jumping & save/continue',
     badgeBn: 'অ্যাডভেঞ্চার',
     badgeEn: 'Adventure',
+    statusBn: 'সম্পূর্ণ খেলার উপযোগী',
+    statusEn: 'Full Campaign',
     unlockLevel: 1,
     accentHex: '#0891B2',
-    controlsHintBn: 'A/D বা তীর চিহ্ন বা সোয়াইপ করে লেন বদলান · Space দিয়ে লাফ দিন',
-    controlsHintEn: 'A/D, Arrows or Swipe to switch lanes · Space / Tap Up to Jump',
+    controlsHintBn: 'A/D বা সোয়াইপ করে লেন বদলান · Space/উপরে লাফ · P পজ',
+    controlsHintEn: 'A/D or Swipe to switch lanes · Space / Tap Up Jump · P Pause',
   },
   {
     id: 'openworld',
     titleBn: 'এক্সপ্লোরেশন ওয়ার্ল্ড',
     titleEn: 'Exploration World',
-    subtitleBn: 'নূর ভ্যালি গ্রাম, প্রাঙ্গণ, গাছপালা ও গাইডদের সাথে ভ্রমণ',
-    subtitleEn: 'Roam Noor Valley oasis, meet guides & uncover hidden relics',
+    subtitleBn: 'নূর ভ্যালির গ্রাম, ৬টি রিলিক উদ্ধার ও ৪ জন প্রাজ্ঞ গাইডের সাথে সাক্ষাৎ',
+    subtitleEn: 'Roam Noor Valley, greet 4 elders & recover 6 Knowledge Relics',
     badgeBn: 'মুক্ত ভ্রমণ',
     badgeEn: 'Exploration',
+    statusBn: 'রিলিক ও গাইড মিশন',
+    statusEn: 'Interactive Roam',
     unlockLevel: 1,
     accentHex: '#059669',
-    controlsHintBn: 'WASD / তীর চিহ্ন বা ডি-প্যাডে হাঁটুন · গাইড ও রিলিকের কাছে যান',
-    controlsHintEn: 'WASD / Arrows or D-Pad to explore · Approach elders & relics',
+    controlsHintBn: 'WASD / ডি-প্যাডে হাঁটুন · কম্পাস দেখে রিলিক ও গাইড খুঁজুন',
+    controlsHintEn: 'WASD / D-Pad to walk · Follow compass to elders & relics',
   },
   {
     id: 'racing',
     titleBn: 'রেসিং ওয়ার্ল্ড',
     titleEn: 'Racing World',
-    subtitleBn: '৩ডি হোভার-ক্রাফটে সার্কিট ল্যাপ ও বুস্ট প্যাড রেস',
-    subtitleEn: 'High-speed hover-glider circuit with nitro boost pads',
+    subtitleBn: '৩ডি হোভার-ক্রাফটে এআই প্রতিদ্বন্দ্বীদের সাথে ৩ ল্যাপ বুস্ট রেস',
+    subtitleEn: '3-lap Hover-Glider Grand Prix vs AI rivals & nitro pads',
     badgeBn: 'রেসিং',
     badgeEn: 'Racing',
+    statusBn: 'এআই প্রতিদ্বন্দ্বী সহ',
+    statusEn: 'vs AI Rivals',
     unlockLevel: 1,
     accentHex: '#1D4ED8',
     controlsHintBn: 'W/↑ এক্সিলারেট · A/D স্টিয়ারিং · সায়ান প্যাডে টার্বো বুস্ট',
-    controlsHintEn: 'W/Up Accelerate · A/D Steer · S Brake · Cross cyan pads for turbo',
+    controlsHintEn: 'W/Up Throttle · A/D Steer · S Brake · Cross cyan pads for boost',
   },
   {
     id: 'puzzle',
     titleBn: 'পাজল ওয়ার্ল্ড',
     titleEn: 'Puzzle World',
-    subtitleBn: 'জ্যামিতিক ক্রিস্টাল সিকোয়েন্স ও মনোযোগের ধাঁধা',
-    subtitleEn: 'Sacred geometry crystal sequence & strategy trials',
+    subtitleBn: 'জ্যামিতিক ক্রিস্টাল সিকোয়েন্স, হিন্ট ও ৪ ধাপের স্মৃতি পরীক্ষা',
+    subtitleEn: 'Sacred geometry crystal sequence, hints & 4-round memory trial',
     badgeBn: 'ধাঁধা',
     badgeEn: 'Puzzle',
+    statusBn: 'ইন্টারেক্টিভ ধাঁধা',
+    statusEn: '4-Round Trial',
     unlockLevel: 1,
     accentHex: '#6D28D9',
-    controlsHintBn: 'উজ্জ্বল ক্রিস্টালের ক্রম মনে রেখে সঠিক স্তম্ভে ক্লিক করুন',
-    controlsHintEn: 'Watch the illuminated pillar sequence, then click pillars in order',
+    controlsHintBn: 'স্তম্ভের ক্রম দেখে ক্লিক বা ১-৪ বাটন ব্যবহার করুন',
+    controlsHintEn: 'Watch crystal pattern, then click pillars or tap 1-4 pads',
   },
   {
     id: 'creative',
-    titleBn: 'ক্রিয়েটিভ ওয়ার্ল্ড (স্যান্ডবক্স)',
+    titleBn: 'ক্রিয়েটিভ ওয়ার্ল্ড',
     titleEn: 'Creative World',
-    subtitleBn: 'নিজের স্বপ্নের ৩ডি বাগান, খিলান, লণ্ঠন ও প্যাভিলিয়ন গড়ুন',
-    subtitleEn: '3D Sandbox Builder — place pavilions, arches, trees & lanterns',
+    subtitleBn: 'রোটেট, স্কেল, রঙ, আনডু/রিডু ও সেভ-লোড প্রোজেক্টসহ ৩ডি স্যান্ডবক্স',
+    subtitleEn: '3D Sandbox with rotate, scale, colors, undo/redo & project slots',
     badgeBn: 'ক্রিয়েটিভ',
     badgeEn: 'Creative',
+    statusBn: 'সেভ-লোড প্রোজেক্ট',
+    statusEn: 'Project Builder',
     unlockLevel: 1,
     accentHex: '#0284C7',
-    controlsHintBn: 'WASD-এ ঘুরে দাঁড়ান · নিচের বিল্ড বার থেকে ৩ডি স্থাপনা বসিয়ে সেভ করুন',
-    controlsHintEn: 'Move with WASD/Arrows · Select a 3D piece & color below to Place & Save',
+    controlsHintBn: 'WASD-এ নড়াচড়া · নিচের বার থেকে ঘোরান, ছোট-বড় করুন, বসান ও সেভ করুন',
+    controlsHintEn: 'Move with WASD · Rotate, Scale, Pick Color, Place & Save Projects',
   },
   {
     id: 'education',
     titleBn: 'এডুকেশনাল ডিসকভারি',
     titleEn: 'Educational Discovery',
-    subtitleBn: 'ঐচ্ছিক ৩ডি সৌরজগৎ, জ্যোতির্বিজ্ঞান ও সৃষ্টির নিদর্শন পর্যবেক্ষণ',
-    subtitleEn: 'Optional 3D celestial observatory & reflective science exploration',
+    subtitleBn: 'সূর্য, পৃথিবী, চাঁদ, মঙ্গল, বৃহস্পতি, শনি ও ওরিয়ন/শি’রা নক্ষত্রমণ্ডল',
+    subtitleEn: 'Interactive 3D Sun, Earth, Moon, Mars, Jupiter, Saturn & Orion/Sirius',
     badgeBn: 'জ্ঞান ও বিজ্ঞান',
     badgeEn: 'Discovery',
+    statusBn: 'বৈজ্ঞানিক পর্যবেক্ষণ',
+    statusEn: 'Astronomy Lab',
     unlockLevel: 1,
     accentHex: '#0D9488',
-    controlsHintBn: 'যেকোনো গ্রহ বা চাঁদে ক্লিক করে শান্ত মনে তথ্য ও আয়াত পড়ুন',
-    controlsHintEn: 'Drag to orbit · Click any celestial body for optional reading',
+    controlsHintBn: 'যেকোনো গ্রহ/নক্ষত্রে ক্লিক বা নিচের তালিকা থেকে ফোকাস করুন',
+    controlsHintEn: 'Drag to orbit · Click any planet or select below to focus camera',
   },
   {
     id: 'multiplayer',
-    titleBn: 'মাল্টিপ্লেয়ার ওয়ার্ল্ড (হাব)',
+    titleBn: 'মাল্টিপ্লেয়ার ওয়ার্ল্ড',
     titleEn: 'Multiplayer World',
-    subtitleBn: 'ভবিষ্যৎ কো-অপ রিলে রুম ও স্কোয়াড লবি আর্কিটেকচার',
-    subtitleEn: 'Future-ready Co-Op relay plaza & squad room code staging',
-    badgeBn: 'ভবিষ্যৎ-প্রস্তুত',
-    badgeEn: 'Future-Ready',
+    subtitleBn: 'লোকাল কো-অপ সহচর প্রিভিউ, রুম কোড ও রিয়েল-টাইম আর্কিটেকচার ডক',
+    subtitleEn: 'Local co-op companion staging, room code & real-time architecture spec',
+    badgeBn: 'লোকাল স্টেইজিং',
+    badgeEn: 'Local Staging',
+    statusBn: 'ভবিষ্যৎ অনলাইন প্রস্তুত',
+    statusEn: 'Architecture Ready',
     unlockLevel: 1,
     accentHex: '#4F46E5',
-    controlsHintBn: 'স্কোয়াড রুম কোড তৈরি বা প্লাজা পরিদর্শন করুন',
-    controlsHintEn: 'Generate a room code & preview the cooperative plaza architecture',
+    controlsHintBn: 'লোকাল কো-অপ সহচর চালু করুন, রুম কোড বা আর্কিটেকচার পরিকল্পনা দেখুন',
+    controlsHintEn: 'Toggle local co-op companion, room code & backend scalability guide',
   },
 ];
 
@@ -236,10 +261,20 @@ export const QS_QUESTS: QuestDef[] = [
     world: 'adventure',
     titleBn: 'আলোর প্রথম সফর',
     titleEn: 'First Path of Light',
-    descBn: 'অ্যাকশন ও এক্সপ্লোরেশন মোডে মোট ১৫০ নূর পয়েন্ট সংগ্রহ করুন',
-    descEn: 'Collect 150 Noor Points across action & exploration worlds',
+    descBn: 'গেমের বিভিন্ন ওয়ার্ল্ড থেকে মোট ১৫০ নূর পয়েন্ট অর্জন করুন',
+    descEn: 'Earn 150 total Noor Points across QS World',
     target: 150,
     rewardPoints: 120,
+  },
+  {
+    id: 'q_adventure_clear',
+    world: 'adventure',
+    titleBn: 'অ্যাডভেঞ্চার ক্যাম্পেইন জয়',
+    titleEn: 'Sanctuary Trail Finisher',
+    descBn: 'অ্যাডভেঞ্চার ওয়ার্ল্ডের ৩টি চেকপয়েন্ট অতিক্রম করে ১টি ক্যাম্পেইন সম্পন্ন করুন',
+    descEn: 'Pass all 3 checkpoints and complete an Adventure World run',
+    target: 1,
+    rewardPoints: 200,
   },
   {
     id: 'q_openworld_elders',
@@ -256,7 +291,7 @@ export const QS_QUESTS: QuestDef[] = [
     world: 'racing',
     titleBn: 'বোরাক সার্কিট জয়',
     titleEn: 'Noor Circuit Finisher',
-    descBn: 'রেসিং ওয়ার্ল্ডে অন্তত ১টি সম্পূর্ণ রেস শেষ করুন',
+    descBn: 'রেসিং ওয়ার্ল্ডে ৩ ল্যাপের ১টি সম্পূর্ণ রেস শেষ করুন',
     descEn: 'Complete a full 3-lap race in Racing World',
     target: 1,
     rewardPoints: 180,
@@ -266,9 +301,9 @@ export const QS_QUESTS: QuestDef[] = [
     world: 'puzzle',
     titleBn: 'হিকমাহ স্তম্ভ সমাধান',
     titleEn: 'Keeper of Wisdom',
-    descBn: 'পাজল ওয়ার্ল্ডে ৩টি ক্রিস্টাল ধাপ সমাধান করুন',
-    descEn: 'Solve 3 crystal harmony rounds in Puzzle World',
-    target: 3,
+    descBn: 'পাজল ওয়ার্ল্ডে ৪টি ক্রিস্টাল ধাপ সমাধান করুন',
+    descEn: 'Solve 4 crystal harmony rounds in Puzzle World',
+    target: 4,
     rewardPoints: 220,
   },
   {
@@ -291,6 +326,14 @@ export const QS_ACHIEVEMENTS: AchievementDef[] = [
     descBn: '২০০+ মোট নূর পয়েন্ট অর্জন সম্পন্ন',
     descEn: 'Reach 200 total Noor Points',
     rewardPoints: 75,
+  },
+  {
+    id: 'ach_adventure_champion',
+    titleBn: 'তোরণ বিজয়ী',
+    titleEn: 'Trail Finisher',
+    descBn: 'অ্যাডভেঞ্চার ওয়ার্ল্ডের প্রথম সম্পূর্ণ ক্যাম্পেইন সম্পন্ন',
+    descEn: 'Complete your first full Adventure World campaign',
+    rewardPoints: 120,
   },
   {
     id: 'ach_relic_hunter',
@@ -348,25 +391,127 @@ export const QS_UPGRADES: UpgradeItem[] = [
   },
 ];
 
-const DEFAULT_CREATIVE_PROPS: CreativeProp[] = [
-  { id: 'starter_fountain', kind: 'fountain', colorHex: '#06B6D4', x: 0, z: -4, rotationY: 0 },
-  { id: 'starter_tree_l', kind: 'tree', colorHex: '#059669', x: -6, z: -6, rotationY: 0.5 },
-  { id: 'starter_tree_r', kind: 'tree', colorHex: '#059669', x: 6, z: -6, rotationY: -0.4 },
+export const DEFAULT_CREATIVE_PROPS: CreativeProp[] = [
+  { id: 'starter_fountain', kind: 'fountain', colorHex: '#06B6D4', x: 0, z: -4, rotationY: 0, scale: 1 },
+  { id: 'starter_tree_l', kind: 'tree', colorHex: '#059669', x: -6, z: -6, rotationY: 0.5, scale: 1 },
+  { id: 'starter_tree_r', kind: 'tree', colorHex: '#059669', x: 6, z: -6, rotationY: -0.4, scale: 1 },
 ];
 
-export function defaultSaveState(): PlayerSaveState {
+const DEFAULT_PROJECT: CreativeProject = {
+  id: 'proj_oasis_courtyard',
+  name: 'Noor Oasis Plaza',
+  updatedAt: Date.now(),
+  structures: DEFAULT_CREATIVE_PROPS,
+};
+
+const VALID_MODES = new Set<GameModeId>([
+  'adventure',
+  'openworld',
+  'racing',
+  'puzzle',
+  'creative',
+  'education',
+  'multiplayer',
+]);
+const VALID_CHARS = new Set<CharacterId>(['tariq', 'noor', 'zayd', 'safiyya']);
+const VALID_OUTFITS = new Set<OutfitThemeId>(['sapphire', 'emerald', 'cyan', 'violet', 'silver']);
+const VALID_ACCESSORIES = new Set<AccessoryId>(['none', 'satchel', 'compass', 'cape_clasp']);
+const VALID_GRAPHICS = new Set<GraphicsQuality>(['low', 'medium', 'high']);
+const VALID_CAMERAS = new Set<CameraMode>(['follow', 'wide', 'cinematic']);
+const VALID_PROP_KINDS = new Set<CreativePropKind>([
+  'arch',
+  'pavilion',
+  'tree',
+  'lantern',
+  'fountain',
+  'courtyard',
+]);
+
+function clampInt(val: unknown, fallback: number, min = 0, max = 1_000_000): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(val)));
+}
+
+function sanitizeCreativeProp(item: unknown, idx: number): CreativeProp | null {
+  if (!item || typeof item !== 'object') return null;
+  const p = item as Partial<CreativeProp>;
+  const kind = VALID_PROP_KINDS.has(p.kind as CreativePropKind)
+    ? (p.kind as CreativePropKind)
+    : 'arch';
+  const colorHex =
+    typeof p.colorHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.colorHex)
+      ? p.colorHex
+      : '#06B6D4';
+  const x = typeof p.x === 'number' && Number.isFinite(p.x) ? Math.max(-40, Math.min(40, p.x)) : 0;
+  const z = typeof p.z === 'number' && Number.isFinite(p.z) ? Math.max(-40, Math.min(40, p.z)) : 0;
+  const rotationY =
+    typeof p.rotationY === 'number' && Number.isFinite(p.rotationY) ? p.rotationY : 0;
+  const scale =
+    typeof p.scale === 'number' && Number.isFinite(p.scale)
+      ? Math.max(0.6, Math.min(1.8, p.scale))
+      : 1;
   return {
+    id: typeof p.id === 'string' && p.id.length > 0 ? p.id : `prop_${idx}_${Date.now()}`,
+    kind,
+    colorHex,
+    x,
+    z,
+    rotationY,
+    scale,
+  };
+}
+
+function sanitizeSavedRun(raw: unknown): AdventureSavedRun | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Partial<AdventureSavedRun>;
+  const checkpoint = clampInt(r.checkpoint, 0, 0, 3);
+  const distance =
+    typeof r.distance === 'number' && Number.isFinite(r.distance)
+      ? Math.max(0, Math.min(2000, r.distance))
+      : 0;
+  return {
+    checkpoint,
+    distance,
+    sessionScore: clampInt(r.sessionScore, 0, 0, 100000),
+    orbsInRun: clampInt(r.orbsInRun, 0, 0, 1000),
+    hearts: clampInt(r.hearts, 3, 1, 10),
+    updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : Date.now(),
+  };
+}
+
+function sanitizeStringArray(val: unknown): string[] {
+  if (!Array.isArray(val)) return [];
+  return Array.from(
+    new Set(val.filter((item): item is string => typeof item === 'string' && item.trim().length > 0))
+  );
+}
+
+export function defaultSaveState(): PlayerSaveState {
+  const prefersReduced =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  return {
+    schemaVersion: 3,
     playerName: 'মুসাফির',
     noorPoints: 120,
     totalCollectedOrbs: 0,
     relicsFound: 0,
+    collectedRelicIds: [],
     puzzlesSolved: 0,
     racesCompleted: 0,
     bestRaceLapSec: null,
     bestAdventureScore: 0,
+    adventureCompletions: 0,
+    adventureSavedRun: null,
+    lastPlayedWorld: 'adventure',
+    lastPlayedAt: 0,
     cosmosDiscovered: [],
     npcMet: [],
-    creativeStructures: DEFAULT_CREATIVE_PROPS,
+    creativeStructures: DEFAULT_CREATIVE_PROPS.map((p) => ({ ...p })),
+    creativeProjects: [{ ...DEFAULT_PROJECT, structures: DEFAULT_CREATIVE_PROPS.map((p) => ({ ...p })) }],
+    activeCreativeProjectId: DEFAULT_PROJECT.id,
     selectedCharacter: 'tariq',
     selectedOutfit: 'sapphire',
     selectedAccessory: 'satchel',
@@ -382,53 +527,150 @@ export function defaultSaveState(): PlayerSaveState {
     cameraMode: 'follow',
     musicEnabled: true,
     sfxEnabled: true,
-    reducedMotion: false,
+    reducedMotion: prefersReduced,
+    showFps: false,
     language: 'bn',
   };
 }
 
 export function loadGameSave(): PlayerSaveState {
+  const def = defaultSaveState();
   try {
-    const raw = localStorage.getItem(SAVE_KEY) ?? localStorage.getItem(LEGACY_SAVE_KEY);
-    if (!raw) return defaultSaveState();
+    const raw =
+      localStorage.getItem(SAVE_KEY) ??
+      localStorage.getItem(LEGACY_V2_KEY) ??
+      localStorage.getItem(LEGACY_V1_KEY);
+    if (!raw) return def;
+
     const parsed = JSON.parse(raw) as Partial<PlayerSaveState> & { hasanat?: number };
-    const def = defaultSaveState();
+    if (!parsed || typeof parsed !== 'object') return def;
+
     const migratedPoints =
-      typeof parsed.noorPoints === 'number'
-        ? parsed.noorPoints
-        : typeof parsed.hasanat === 'number'
-          ? parsed.hasanat
+      typeof parsed.noorPoints === 'number' && Number.isFinite(parsed.noorPoints)
+        ? clampInt(parsed.noorPoints, def.noorPoints)
+        : typeof parsed.hasanat === 'number' && Number.isFinite(parsed.hasanat)
+          ? clampInt(parsed.hasanat, def.noorPoints)
           : def.noorPoints;
+
+    const sanitizedStructures = Array.isArray(parsed.creativeStructures)
+      ? parsed.creativeStructures
+          .map((item, idx) => sanitizeCreativeProp(item, idx))
+          .filter((item): item is CreativeProp => item !== null)
+      : def.creativeStructures;
+
+    const sanitizedProjects: CreativeProject[] = Array.isArray(parsed.creativeProjects)
+      ? parsed.creativeProjects
+          .filter((p): p is CreativeProject => Boolean(p && typeof p === 'object' && typeof p.id === 'string'))
+          .map((p) => ({
+            id: p.id,
+            name: typeof p.name === 'string' && p.name.trim() ? p.name.trim().slice(0, 28) : 'Project',
+            updatedAt: typeof p.updatedAt === 'number' ? p.updatedAt : Date.now(),
+            structures: Array.isArray(p.structures)
+              ? p.structures
+                  .map((item, idx) => sanitizeCreativeProp(item, idx))
+                  .filter((item): item is CreativeProp => item !== null)
+              : [],
+          }))
+      : [
+          {
+            ...DEFAULT_PROJECT,
+            structures: sanitizedStructures.map((s) => ({ ...s })),
+          },
+        ];
+
+    if (sanitizedProjects.length === 0) {
+      sanitizedProjects.push({
+        ...DEFAULT_PROJECT,
+        structures: sanitizedStructures.map((s) => ({ ...s })),
+      });
+    }
+
+    const activeCreativeProjectId =
+      typeof parsed.activeCreativeProjectId === 'string' &&
+      sanitizedProjects.some((p) => p.id === parsed.activeCreativeProjectId)
+        ? parsed.activeCreativeProjectId
+        : sanitizedProjects[0].id;
+
+    const rawLang: LocaleLang = parsed.language === 'en' ? 'en' : 'bn';
+    const rawUpgrades = parsed.upgrades ?? ({} as Partial<PlayerSaveState['upgrades']>);
+
     return {
-      ...def,
-      ...parsed,
+      schemaVersion: 3,
+      playerName:
+        typeof parsed.playerName === 'string' && parsed.playerName.trim().length > 0
+          ? parsed.playerName.slice(0, 24)
+          : def.playerName,
       noorPoints: migratedPoints,
-      creativeStructures: Array.isArray(parsed.creativeStructures)
-        ? parsed.creativeStructures
-        : def.creativeStructures,
-      selectedAccessory: parsed.selectedAccessory ?? def.selectedAccessory,
+      totalCollectedOrbs: clampInt(parsed.totalCollectedOrbs, 0),
+      relicsFound: clampInt(parsed.relicsFound, 0),
+      collectedRelicIds: sanitizeStringArray(parsed.collectedRelicIds),
+      puzzlesSolved: clampInt(parsed.puzzlesSolved, 0),
+      racesCompleted: clampInt(parsed.racesCompleted, 0),
+      bestRaceLapSec:
+        typeof parsed.bestRaceLapSec === 'number' &&
+        Number.isFinite(parsed.bestRaceLapSec) &&
+        parsed.bestRaceLapSec > 0
+          ? parsed.bestRaceLapSec
+          : null,
+      bestAdventureScore: clampInt(parsed.bestAdventureScore, 0),
+      adventureCompletions: clampInt(parsed.adventureCompletions, 0),
+      adventureSavedRun: sanitizeSavedRun(parsed.adventureSavedRun),
+      lastPlayedWorld: VALID_MODES.has(parsed.lastPlayedWorld as GameModeId)
+        ? (parsed.lastPlayedWorld as GameModeId)
+        : def.lastPlayedWorld,
+      lastPlayedAt: clampInt(parsed.lastPlayedAt, 0, 0, Number.MAX_SAFE_INTEGER),
+      cosmosDiscovered: sanitizeStringArray(parsed.cosmosDiscovered),
+      npcMet: sanitizeStringArray(parsed.npcMet),
+      creativeStructures: sanitizedStructures,
+      creativeProjects: sanitizedProjects,
+      activeCreativeProjectId,
+      selectedCharacter: VALID_CHARS.has(parsed.selectedCharacter as CharacterId)
+        ? (parsed.selectedCharacter as CharacterId)
+        : def.selectedCharacter,
+      selectedOutfit: VALID_OUTFITS.has(parsed.selectedOutfit as OutfitThemeId)
+        ? (parsed.selectedOutfit as OutfitThemeId)
+        : def.selectedOutfit,
+      selectedAccessory: VALID_ACCESSORIES.has(parsed.selectedAccessory as AccessoryId)
+        ? (parsed.selectedAccessory as AccessoryId)
+        : def.selectedAccessory,
       upgrades: {
-        ...def.upgrades,
-        ...(parsed.upgrades ?? {}),
+        lantern: clampInt(rawUpgrades.lantern, 1, 1, 5),
+        boots: clampInt(rawUpgrades.boots, 1, 1, 5),
+        shield: clampInt(rawUpgrades.shield, 1, 1, 3),
       },
-      questProgress: { ...(parsed.questProgress ?? {}) },
-      cosmosDiscovered: Array.isArray(parsed.cosmosDiscovered) ? parsed.cosmosDiscovered : [],
-      npcMet: Array.isArray(parsed.npcMet) ? parsed.npcMet : [],
-      claimedQuests: Array.isArray(parsed.claimedQuests) ? parsed.claimedQuests : [],
-      unlockedAchievements: Array.isArray(parsed.unlockedAchievements)
-        ? parsed.unlockedAchievements
-        : [],
+      questProgress:
+        parsed.questProgress && typeof parsed.questProgress === 'object'
+          ? { ...parsed.questProgress }
+          : {},
+      claimedQuests: sanitizeStringArray(parsed.claimedQuests),
+      unlockedAchievements: sanitizeStringArray(parsed.unlockedAchievements),
+      graphics: VALID_GRAPHICS.has(parsed.graphics as GraphicsQuality)
+        ? (parsed.graphics as GraphicsQuality)
+        : def.graphics,
+      cameraMode: VALID_CAMERAS.has(parsed.cameraMode as CameraMode)
+        ? (parsed.cameraMode as CameraMode)
+        : def.cameraMode,
+      musicEnabled: typeof parsed.musicEnabled === 'boolean' ? parsed.musicEnabled : def.musicEnabled,
+      sfxEnabled: typeof parsed.sfxEnabled === 'boolean' ? parsed.sfxEnabled : def.sfxEnabled,
+      reducedMotion:
+        typeof parsed.reducedMotion === 'boolean' ? parsed.reducedMotion : def.reducedMotion,
+      showFps: typeof parsed.showFps === 'boolean' ? parsed.showFps : def.showFps,
+      language: rawLang,
     };
   } catch {
-    return defaultSaveState();
+    return def;
   }
 }
 
 export function persistGameSave(state: PlayerSaveState): void {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+    const safeState: PlayerSaveState = {
+      ...state,
+      schemaVersion: 3,
+    };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(safeState));
   } catch {
-    // Ignore storage quota restrictions
+    // Ignore storage quota restrictions safely
   }
 }
 
